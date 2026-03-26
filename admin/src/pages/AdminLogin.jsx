@@ -40,9 +40,9 @@ export default function AdminLogin() {
             <div className="login-card">
                 <div className="login-logo">
                     <div className="login-logo-icon">⚙️</div>
-                    <span className="login-title">HR/Admin Panel</span>
+                    <span className="login-title">Project Manager Panel</span>
                 </div>
-                <p className="login-subtitle">Workforce Management System — HR/Admin Access</p>
+                <p className="login-subtitle">Workforce Management System — Project Manager Access</p>
 
                 {error && <div className="alert alert-error">⚠️ {error}</div>}
 
