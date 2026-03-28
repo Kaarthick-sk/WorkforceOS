@@ -69,11 +69,11 @@ export default function EmployeeManagement() {
                 <div className="admin-content">
                     <div className="page-header">
                         <h1 className="page-title">Employee Management</h1>
-                        <p className="page-subtitle">Add and manage your workforce team members</p>
+                        {/* <p className="page-subtitle">Add and manage your workforce team members</p> */}
                     </div>
 
                     {/* Add Employee Form */}
-                    <div className="card animate-in" style={{ marginBottom: '24px' }}>
+                    {/* <div className="card animate-in" style={{ marginBottom: '24px' }}>
                         <div className="card-title">➕ Add New Employee</div>
 
                         {message && (
@@ -134,7 +134,7 @@ export default function EmployeeManagement() {
                                 {submitting ? '⏳ Adding...' : '➕ Add Employee'}
                             </button>
                         </form>
-                    </div>
+                    </div> */}
 
                     {/* Employee List */}
                     <div className="card animate-in">
