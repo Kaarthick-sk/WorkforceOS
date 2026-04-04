@@ -51,19 +51,24 @@ export default function AdminLogin() {
                 {error && <div className="alert alert-error">⚠️ {error}</div>}
 
                 <form onSubmit={handleSubmit} style={{ marginTop: '24px' }}>
-                    <div className="form-group" style={{ marginBottom: '20px' }}>
-                        <label className="form-label" htmlFor="admin-role">Login As</label>
-                        <select
-                            id="admin-role"
-                            className="form-input"
-                            name="role"
-                            value={form.role}
-                            onChange={handleChange}
-                            required
-                        >
-                            <option value="PM">Project Manager</option>
-                            <option value="HR">HR</option>
-                        </select>
+                    <div className="form-group role-selector" style={{ marginBottom: '24px' }}>
+                        <label className="form-label">Login As</label>
+                        <div style={{ display: 'flex', gap: '12px' }}>
+                            <button
+                                type="button"
+                                className={`role-btn ${form.role === 'PM' ? 'active-pm' : ''}`}
+                                onClick={() => setForm({ ...form, role: 'PM' })}
+                            >
+                                Project Manager
+                            </button>
+                            <button
+                                type="button"
+                                className={`role-btn ${form.role === 'HR' ? 'active-hr' : ''}`}
+                                onClick={() => setForm({ ...form, role: 'HR' })}
+                            >
+                                HR Expert
+                            </button>
+                        </div>
                     </div>
                     <div className="form-group" style={{ marginBottom: '20px' }}>
                         <label className="form-label" htmlFor="admin-username">Username</label>
