@@ -7,14 +7,15 @@ const login = async (req, res) => {
     try {
         // Check for hardcoded admin first
         if (username === 'admin' && password === 'admin') {
+            const selectedRole = req.body.role || 'PM'; // Default to PM if not provided
             const token = jwt.sign(
-                { id: 'admin', username: 'admin', role: 'admin' },
+                { id: 'admin', username: 'admin', role: selectedRole },
                 process.env.JWT_SECRET,
                 { expiresIn: '8h' }
             );
             return res.json({
                 token,
-                user: { id: 'admin', username: 'admin', role: 'admin' }
+                user: { id: 'admin', username: 'admin', role: selectedRole }
             });
         }
 

@@ -5,9 +5,18 @@ import EmployeeManagement from './pages/EmployeeManagement';
 import CreateProject from './pages/CreateProject';
 import ProjectList from './pages/ProjectList';
 
-function AdminRoute({ children }) {
+function AdminRoute({ children, allowedRoles = ['PM', 'HR'] }) {
     const token = localStorage.getItem('adminToken');
-    return token ? children : <Navigate to="/" replace />;
+    if (!token) return <Navigate to="/" replace />;
+    
+    const user = JSON.parse(localStorage.getItem('adminUser') || '{"role": "PM"}');
+    const role = user.role || 'PM';
+    
+    if (!allowedRoles.includes(role)) {
+        return <Navigate to={role === 'HR' ? '/employees' : '/dashboard'} replace />;
+    }
+    
+    return children;
 }
 
 export default function App() {
@@ -17,7 +26,7 @@ export default function App() {
                 <Route path="/" element={<AdminLogin />} />
                 <Route
                     path="/dashboard"
-                    element={<AdminRoute><AdminDashboard /></AdminRoute>}
+                    element={<AdminRoute allowedRoles={['PM']}><AdminDashboard /></AdminRoute>}
                 />
                 <Route
                     path="/employees"
@@ -25,11 +34,11 @@ export default function App() {
                 />
                 <Route
                     path="/projects"
-                    element={<AdminRoute><ProjectList /></AdminRoute>}
+                    element={<AdminRoute allowedRoles={['PM']}><ProjectList /></AdminRoute>}
                 />
                 <Route
                     path="/create-project"
-                    element={<AdminRoute><CreateProject /></AdminRoute>}
+                    element={<AdminRoute allowedRoles={['PM']}><CreateProject /></AdminRoute>}
                 />
                 <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

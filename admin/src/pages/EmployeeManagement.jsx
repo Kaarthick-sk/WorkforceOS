@@ -13,6 +13,9 @@ export default function EmployeeManagement() {
     const [submitting, setSubmitting] = useState(false);
     const [message, setMessage] = useState(null);
 
+    const user = JSON.parse(localStorage.getItem('adminUser') || '{"role": "PM"}');
+    const userRole = user.role || 'PM';
+
     useEffect(() => { fetchEmployees(); }, []);
 
     const fetchEmployees = async () => {
@@ -73,68 +76,70 @@ export default function EmployeeManagement() {
                     </div>
 
                     {/* Add Employee Form */}
-                    {/* <div className="card animate-in" style={{ marginBottom: '24px' }}>
-                        <div className="card-title">➕ Add New Employee</div>
+                    {userRole === 'HR' && (
+                        <div className="card animate-in" style={{ marginBottom: '24px' }}>
+                            <div className="card-title">➕ Add New Employee</div>
 
-                        {message && (
-                            <div className={`alert alert-${message.type === 'success' ? 'success' : 'error'}`}>
-                                {message.text}
-                            </div>
-                        )}
+                            {message && (
+                                <div className={`alert alert-${message.type === 'success' ? 'success' : 'error'}`}>
+                                    {message.text}
+                                </div>
+                            )}
 
-                        <form onSubmit={handleSubmit}>
-                            <div className="form-row">
-                                <div className="form-group">
-                                    <label className="form-label" htmlFor="emp-name">Full Name *</label>
-                                    <input id="emp-name" className="form-input" type="text" name="name"
-                                        placeholder="e.g. John Smith" value={form.name} onChange={handleChange} required />
+                            <form onSubmit={handleSubmit}>
+                                <div className="form-row">
+                                    <div className="form-group">
+                                        <label className="form-label" htmlFor="emp-name">Full Name *</label>
+                                        <input id="emp-name" className="form-input" type="text" name="name"
+                                            placeholder="e.g. John Smith" value={form.name} onChange={handleChange} required />
+                                    </div>
+                                    <div className="form-group">
+                                        <label className="form-label" htmlFor="emp-email">Email Address *</label>
+                                        <input id="emp-email" className="form-input" type="email" name="email"
+                                            placeholder="e.g. john@company.com" value={form.email} onChange={handleChange} required />
+                                    </div>
+                                </div>
+                                <div className="form-row">
+                                    <div className="form-group">
+                                        <label className="form-label" htmlFor="emp-skills">Skills</label>
+                                        <input id="emp-skills" className="form-input" type="text" name="skills"
+                                            placeholder="e.g. React, Node.js, Python, AI/ML" value={form.skills} onChange={handleChange} />
+                                    </div>
+                                    <div className="form-group">
+                                        <label className="form-label" htmlFor="emp-experience">Experience (Years)</label>
+                                        <input id="emp-experience" className="form-input" type="number" name="experience"
+                                            placeholder="e.g. 3" min="0" max="50" value={form.experience} onChange={handleChange} />
+                                    </div>
+                                </div>
+                                <div className="form-row">
+                                    <div className="form-group">
+                                        <label className="form-label" htmlFor="emp-role">Role / Designation</label>
+                                        <input id="emp-role" className="form-input" type="text" name="role"
+                                            placeholder="e.g. Full Stack Developer" value={form.role} onChange={handleChange} />
+                                    </div>
+                                    <div className="form-group">
+                                        <label className="form-label" htmlFor="emp-availability">Availability</label>
+                                        <select id="emp-availability" className="form-select" name="availability"
+                                            value={form.availability} onChange={handleChange}>
+                                            <option>Available</option>
+                                            <option>Busy</option>
+                                            <option>On Leave</option>
+                                        </select>
+                                    </div>
                                 </div>
                                 <div className="form-group">
-                                    <label className="form-label" htmlFor="emp-email">Email Address *</label>
-                                    <input id="emp-email" className="form-input" type="email" name="email"
-                                        placeholder="e.g. john@company.com" value={form.email} onChange={handleChange} required />
+                                    <label className="form-label" htmlFor="emp-past-projects">Past Projects</label>
+                                    <textarea id="emp-past-projects" className="form-textarea" name="past_projects"
+                                        placeholder="Brief description of previous projects and contributions..."
+                                        value={form.past_projects} onChange={handleChange} rows={3} />
                                 </div>
-                            </div>
-                            <div className="form-row">
-                                <div className="form-group">
-                                    <label className="form-label" htmlFor="emp-skills">Skills</label>
-                                    <input id="emp-skills" className="form-input" type="text" name="skills"
-                                        placeholder="e.g. React, Node.js, Python, AI/ML" value={form.skills} onChange={handleChange} />
-                                </div>
-                                <div className="form-group">
-                                    <label className="form-label" htmlFor="emp-experience">Experience (Years)</label>
-                                    <input id="emp-experience" className="form-input" type="number" name="experience"
-                                        placeholder="e.g. 3" min="0" max="50" value={form.experience} onChange={handleChange} />
-                                </div>
-                            </div>
-                            <div className="form-row">
-                                <div className="form-group">
-                                    <label className="form-label" htmlFor="emp-role">Role / Designation</label>
-                                    <input id="emp-role" className="form-input" type="text" name="role"
-                                        placeholder="e.g. Full Stack Developer" value={form.role} onChange={handleChange} />
-                                </div>
-                                <div className="form-group">
-                                    <label className="form-label" htmlFor="emp-availability">Availability</label>
-                                    <select id="emp-availability" className="form-select" name="availability"
-                                        value={form.availability} onChange={handleChange}>
-                                        <option>Available</option>
-                                        <option>Busy</option>
-                                        <option>On Leave</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div className="form-group">
-                                <label className="form-label" htmlFor="emp-past-projects">Past Projects</label>
-                                <textarea id="emp-past-projects" className="form-textarea" name="past_projects"
-                                    placeholder="Brief description of previous projects and contributions..."
-                                    value={form.past_projects} onChange={handleChange} rows={3} />
-                            </div>
 
-                            <button id="add-employee-btn" className="btn btn-primary" type="submit" disabled={submitting}>
-                                {submitting ? '⏳ Adding...' : '➕ Add Employee'}
-                            </button>
-                        </form>
-                    </div> */}
+                                <button id="add-employee-btn" className="btn btn-primary" type="submit" disabled={submitting}>
+                                    {submitting ? '⏳ Adding...' : '➕ Add Employee'}
+                                </button>
+                            </form>
+                        </div>
+                    )}
 
                     {/* Employee List */}
                     <div className="card animate-in">
@@ -158,7 +163,7 @@ export default function EmployeeManagement() {
                                             <th>Experience</th>
                                             <th>Role</th>
                                             <th>Availability</th>
-                                            <th>Action</th>
+                                            {userRole === 'HR' && <th>Action</th>}
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -175,15 +180,17 @@ export default function EmployeeManagement() {
                                                 <td>{emp.experience} yr{emp.experience !== 1 ? 's' : ''}</td>
                                                 <td>{emp.role || '—'}</td>
                                                 <td><span className={`badge ${getAvailBadge(emp.availability)}`}>{emp.availability}</span></td>
-                                                <td>
-                                                    <button
-                                                        id={`delete-emp-${emp._id}`}
-                                                        className="btn btn-danger btn-sm"
-                                                        onClick={() => handleDelete(emp._id, emp.name)}
-                                                    >
-                                                        🗑 Remove
-                                                    </button>
-                                                </td>
+                                                {userRole === 'HR' && (
+                                                    <td>
+                                                        <button
+                                                            id={`delete-emp-${emp._id}`}
+                                                            className="btn btn-danger btn-sm"
+                                                            onClick={() => handleDelete(emp._id, emp.name)}
+                                                        >
+                                                            🗑 Remove
+                                                        </button>
+                                                    </td>
+                                                )}
                                             </tr>
                                         ))}
                                     </tbody>

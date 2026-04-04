@@ -1,15 +1,21 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 
-const navItems = [
-    { to: '/dashboard', icon: '📊', label: 'Dashboard' },
-    { to: '/employees', icon: '👥', label: 'Employees' },
-    { to: '/projects', icon: '📁', label: 'Projects' },
-    { to: '/create-project', icon: '➕', label: 'New Project' },
+const allNavItems = [
+    { to: '/dashboard', icon: '📊', label: 'Dashboard', roles: ['PM'] },
+    { to: '/employees', icon: '👥', label: 'Employees', roles: ['PM', 'HR'] },
+    { to: '/projects', icon: '📁', label: 'Projects', roles: ['PM'] },
+    { to: '/create-project', icon: '➕', label: 'New Project', roles: ['PM'] },
 ];
 
 export default function Sidebar({ title }) {
     const navigate = useNavigate();
     const location = useLocation();
+    
+    // Get user from localStorage
+    const user = JSON.parse(localStorage.getItem('adminUser') || '{"role": "PM"}');
+    const userRole = user.role || 'PM';
+    
+    const navItems = allNavItems.filter(item => item.roles.includes(userRole));
 
     const handleLogout = () => {
         localStorage.removeItem('adminToken');
@@ -23,7 +29,7 @@ export default function Sidebar({ title }) {
                 <div className="sidebar-logo">⚙️</div>
                 <div>
                     <div className="sidebar-title">WorkforceOS</div>
-                    <div className="sidebar-subtitle">Project Manager Panel</div>
+                    <div className="sidebar-subtitle">{userRole === 'HR' ? 'HR Panel' : 'Project Manager Panel'}</div>
                 </div>
             </div>
 

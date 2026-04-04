@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 export default function AdminLogin() {
-    const [form, setForm] = useState({ username: '', password: '' });
+    const [form, setForm] = useState({ username: '', password: '', role: 'PM' });
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
@@ -24,7 +24,11 @@ export default function AdminLogin() {
             if (res.ok) {
                 localStorage.setItem('adminToken', data.token);
                 localStorage.setItem('adminUser', JSON.stringify(data.user));
-                navigate('/dashboard');
+                if (data.user.role === 'HR') {
+                    navigate('/employees');
+                } else {
+                    navigate('/dashboard');
+                }
             } else {
                 setError(data.message || 'Invalid credentials.');
             }
@@ -40,13 +44,27 @@ export default function AdminLogin() {
             <div className="login-card">
                 <div className="login-logo">
                     <div className="login-logo-icon">⚙️</div>
-                    <span className="login-title">Project Manager Panel</span>
+                    <span className="login-title">Admin Panel</span>
                 </div>
-                <p className="login-subtitle">Workforce Management System — Project Manager Access</p>
+                <p className="login-subtitle">Workforce Management System — Admin Access</p>
 
                 {error && <div className="alert alert-error">⚠️ {error}</div>}
 
                 <form onSubmit={handleSubmit} style={{ marginTop: '24px' }}>
+                    <div className="form-group" style={{ marginBottom: '20px' }}>
+                        <label className="form-label" htmlFor="admin-role">Login As</label>
+                        <select
+                            id="admin-role"
+                            className="form-input"
+                            name="role"
+                            value={form.role}
+                            onChange={handleChange}
+                            required
+                        >
+                            <option value="PM">Project Manager</option>
+                            <option value="HR">HR</option>
+                        </select>
+                    </div>
                     <div className="form-group" style={{ marginBottom: '20px' }}>
                         <label className="form-label" htmlFor="admin-username">Username</label>
                         <input
