@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 
@@ -10,8 +10,12 @@ function getStatusBadge(status) {
 export default function Dashboard() {
     const [projects, setProjects] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [ragSummary, setRagSummary] = useState('');
+    const [messages, setMessages] = useState([{
+        role: 'ai',
+        text: '👋 Hi team lead! Click the button below to generate an AI-powered risk analysis for your assigned project.'
+    }]);
     const [ragLoading, setRagLoading] = useState(false);
+    const chatContainerRef = useRef(null);
     const navigate = useNavigate();
 
     const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -32,10 +36,19 @@ export default function Dashboard() {
         }
     };
 
+    useEffect(() => {
+        if (chatContainerRef.current) {
+            chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+        }
+    }, [messages]);
+
     const fetchRagSummary = async () => {
         if (!projects.length) return;
         setRagLoading(true);
         const p = projects[0];
+
+        setMessages(prev => [...prev, { role: 'user', text: `Please generate a risk analysis for ${p.project}` }]);
+
         try {
             const res = await api.post('/api/rag/project-summary', {
                 project_name: p.project,
@@ -45,9 +58,9 @@ export default function Dashboard() {
                 members: (p.members || []).map(m => typeof m === 'string' ? m : m.name),
                 status: p.status
             });
-            setRagSummary(res.data.summary || 'No summary available.');
+            setMessages(prev => [...prev, { role: 'ai', text: res.data.summary || 'No summary available.' }]);
         } catch {
-            setRagSummary('⚠️ RAG service is currently unavailable. Please ensure the Python service is running.');
+            setMessages(prev => [...prev, { role: 'ai', text: '⚠️ RAG service is currently unavailable. Please ensure the Python service is running.' }]);
         } finally {
             setRagLoading(false);
         }
@@ -157,25 +170,62 @@ export default function Dashboard() {
                     )}
                 </div>
 
-                {/* RAG Risk Panel */}
-                <div className="rag-panel">
-                    <div className="rag-title">🤖 AI Project Risk Analysis</div>
-                    {ragSummary ? (
-                        <div className="rag-response">{ragSummary}</div>
-                    ) : (
-                        <div style={{ color: 'var(--text-muted)', fontSize: '13px', marginBottom: '12px' }}>
-                            Click the button below to generate an AI-powered risk analysis for your project.
-                        </div>
-                    )}
-                    <button
-                        id="generate-rag-summary"
-                        className="btn btn-secondary btn-sm"
-                        style={{ marginTop: '12px' }}
-                        onClick={fetchRagSummary}
-                        disabled={ragLoading || !projects.length}
-                    >
-                        {ragLoading ? '⏳ Analyzing...' : '🔍 Generate Risk Analysis'}
-                    </button>
+                {/* RAG Risk Panel as Chat Box */}
+                <div className="card animate-in" style={{ display: 'flex', flexDirection: 'column', height: '400px', position: 'relative' }}>
+                    <div className="card-title">🤖 AI Project Risk Analysis</div>
+                    
+                    {/* Chat Container */}
+                    <div id="dashboard-chat-container" ref={chatContainerRef} style={{ 
+                        flex: 1,
+                        overflowY: 'auto', 
+                        display: 'flex', 
+                        flexDirection: 'column', 
+                        gap: '12px', 
+                        padding: '12px',
+                        background: 'rgba(0,0,0,0.1)',
+                        borderRadius: '8px',
+                        marginBottom: '12px',
+                        marginTop: '12px'
+                    }}>
+                        {messages.map((msg, i) => (
+                            <div key={i} style={{
+                                maxWidth: '90%',
+                                alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
+                                background: msg.role === 'user' ? 'var(--accent)' : 'var(--bg-secondary)',
+                                color: msg.role === 'user' ? '#fff' : 'var(--text-primary)',
+                                padding: '12px 16px',
+                                borderRadius: msg.role === 'user' ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
+                                fontSize: '13px',
+                                lineHeight: '1.5',
+                                boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
+                            }}>
+                                <div style={{ whiteSpace: 'pre-wrap' }}>{msg.text}</div>
+                            </div>
+                        ))}
+                        {ragLoading && (
+                            <div style={{
+                                alignSelf: 'flex-start', background: 'var(--bg-secondary)',
+                                padding: '10px 14px', borderRadius: '16px 16px 16px 4px',
+                                fontSize: '13px', color: 'var(--text-muted)',
+                                display: 'flex', alignItems: 'center', gap: 8
+                            }}>
+                                <div className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }}></div>
+                                Analyzing project risks...
+                            </div>
+                        )}
+                    </div>
+
+                    <div style={{ marginTop: 'auto', display: 'flex', borderTop: '1px solid var(--border)', paddingTop: '12px', justifyContent: 'center' }}>
+                        <button
+                            id="generate-rag-summary"
+                            className="btn btn-secondary btn-full"
+                            style={{ maxWidth: '300px' }}
+                            onClick={fetchRagSummary}
+                            disabled={ragLoading || !projects.length}
+                        >
+                            {ragLoading ? '⏳ Generating Risk Analysis...' : '🔍 Generate Risk Analysis'}
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

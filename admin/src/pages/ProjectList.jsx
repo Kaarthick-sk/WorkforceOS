@@ -6,6 +6,9 @@ export default function ProjectList() {
     const [projects, setProjects] = useState([]);
     const [loading, setLoading] = useState(true);
     const [message, setMessage] = useState(null);
+    const [selectedProjectForRisk, setSelectedProjectForRisk] = useState(null);
+    const [riskSummary, setRiskSummary] = useState('');
+    const [ragLoading, setRagLoading] = useState(false);
 
     useEffect(() => {
         fetchProjects();
@@ -40,6 +43,27 @@ export default function ProjectList() {
             setProjects(projects.map(p => p._id === id ? { ...p, status: newStatus } : p));
         } catch {
             alert('Failed to update status.');
+        }
+    };
+
+    const handleGenerateRisk = async (p) => {
+        setSelectedProjectForRisk(p);
+        setRagLoading(true);
+        setRiskSummary('');
+        try {
+            const res = await api.post('/api/rag/project-summary', {
+                project_name: p.project,
+                company: p.company,
+                prob_statement: p.prob_statement,
+                requirements: p.requirements,
+                members: (p.members || []).map(m => typeof m === 'string' ? m : m.name),
+                status: p.status
+            });
+            setRiskSummary(res.data.summary || 'No summary available.');
+        } catch {
+            setRiskSummary('⚠️ RAG service is currently unavailable. Please ensure the Python service is running.');
+        } finally {
+            setRagLoading(false);
         }
     };
 
@@ -115,12 +139,20 @@ export default function ProjectList() {
                                                         <option>Cancelled</option>
                                                     </select>
                                                 </td>
-                                                <td>
+                                                <td style={{ display: 'flex', gap: '8px' }}>
+                                                    <button
+                                                        className="btn btn-secondary btn-sm"
+                                                        onClick={() => handleGenerateRisk(p)}
+                                                        title="Generate Risk Analysis"
+                                                    >
+                                                        🤖 Risk
+                                                    </button>
                                                     <button
                                                         className="btn btn-danger btn-sm"
                                                         onClick={() => handleDelete(p._id, p.project)}
+                                                        title="Delete Project"
                                                     >
-                                                        🗑 Delete
+                                                        🗑
                                                     </button>
                                                 </td>
                                             </tr>
@@ -130,6 +162,32 @@ export default function ProjectList() {
                             </div>
                         )}
                     </div>
+                    {/* Risk Analysis Modal */}
+                    {selectedProjectForRisk && (
+                        <div className="modal-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, backdropFilter: 'blur(2px)' }}>
+                            <div className="card animate-in" style={{ width: '600px', maxWidth: '90%', position: 'relative', margin: '20px', maxHeight: '90vh', overflowY: 'auto' }}>
+                                <button
+                                    onClick={() => setSelectedProjectForRisk(null)}
+                                    style={{ position: 'absolute', top: '16px', right: '16px', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '50%', color: 'var(--text-primary)', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: 2 }}
+                                >
+                                    ✖
+                                </button>
+                                <div className="card-title">🤖 AI Risk Analysis: {selectedProjectForRisk.project}</div>
+                                <div style={{ marginTop: '16px', minHeight: '100px' }}>
+                                    {ragLoading ? (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', color: 'var(--text-muted)' }}>
+                                            <div className="spinner"></div>
+                                            Generating comprehensive risk assessment via RAG engine...
+                                        </div>
+                                    ) : (
+                                        <div style={{ whiteSpace: 'pre-wrap', fontSize: '14px', lineHeight: '1.6', color: 'var(--text-primary)' }}>
+                                            {riskSummary}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </main>
         </div>
