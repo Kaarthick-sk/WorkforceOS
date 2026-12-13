@@ -8,68 +8,54 @@
 
 ## First time
 
+Requirements: Node.js 18+, Python 3.9+, and MongoDB running locally.
+
 1. Start MongoDB.
 
-2. Create env files:
+2. From the repo root, install everything (env files, npm packages, Python venv):
    ```powershell
-   Copy-Item server\node-api\.env.example server\node-api\.env
-   Copy-Item server\rag-python\.env.example server\rag-python\.env
+   npm run setup
    ```
-   Set `JWT_SECRET` and the same `RAG_SHARED_SECRET` in both files.
+   This creates both `.env` files with matching secrets automatically. It skips
+   files that already exist, so it is safe to re-run.
 
-3. Install dependencies:
+   First run downloads Python packages (~2 GB with PyTorch) and can take several
+   minutes. To install only one part: `npm run setup:env`, `npm run setup:node`,
+   or `npm run setup:rag`.
+
+3. Import demo employees (already imported; re-running is safe):
    ```powershell
-   cd server\node-api
-   npm install
-
-   cd ..\rag-python
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-
-   cd ..\..\admin
-   npm install
-
-   cd ..\client
-   npm install
+   npm run seed
    ```
 
-4. Import demo employees (already imported; re-running is safe):
-   ```powershell
-   cd server\node-api
-   npm run seed:employees
-   ```
-
-5. Create the PM login — uncomment and fill `USER_*` in `server\node-api\.env`, then:
+4. Create the PM login — uncomment and fill `USER_*` in `server\node-api\.env`, then:
    ```powershell
    npm run create-user
    ```
 
-## Start
+## Start everything
 
-Terminal 1 — RAG service:
+From the repo root:
 ```powershell
-cd server\rag-python
-.\.venv\Scripts\Activate.ps1
-uvicorn main:app --host 127.0.0.1 --port 8000
-```
-
-Terminal 2 — Node API:
-```powershell
-cd server\node-api
-npm start
-```
-
-Terminal 3 — Admin app:
-```powershell
-cd admin
 npm run dev
 ```
 
-Terminal 4 — Client app:
+This starts all four services in one terminal. Press `Ctrl+C` to stop them all.
+
+## Or start services individually
+
 ```powershell
-cd client
-npm run dev
+npm run dev:rag     # RAG service, port 8000
+npm run dev:api     # Node API, port 5001
+npm run dev:admin   # Admin app, port 3001
+npm run dev:client  # Client app, port 3000
+```
+
+## Tests
+
+```powershell
+npm test
+npm run test:rag
 ```
 
 ## Login

@@ -32,7 +32,23 @@ workforce-system/
 - Python (3.9+)
 - MongoDB (Running locally on `mongodb://localhost:27017/workforce`)
 
-### 2. Environment Configuration
+### 2. One-Command Setup
+From the repo root:
+```bash
+npm run setup
+```
+
+This creates both `.env` files with matching secrets, installs all npm packages
+(root, Node API, admin, client), creates `server/rag-python/.venv`, and installs
+the Python requirements. Existing files are left untouched, so it is safe to
+re-run.
+
+Run one part only if needed: `npm run setup:env`, `npm run setup:node`, or
+`npm run setup:rag`.
+
+<details>
+<summary>Manual setup</summary>
+
 ```bash
 cp server/node-api/.env.example server/node-api/.env
 cp server/rag-python/.env.example server/rag-python/.env
@@ -45,20 +61,30 @@ the origins you actually run.
 The Node API reads only `server/node-api/.env`. The Python service reads only
 `server/rag-python/.env`.
 
-### 3. Backend Setup (Node.js)
 ```bash
-cd server/node-api
 npm install
-npm run dev
-```
+npm --prefix server/node-api install
+npm --prefix admin install
+npm --prefix client install
 
-### 4. RAG Service Setup (Python)
-```bash
 cd server/rag-python
 python -m venv .venv
 ./.venv/Scripts/activate
 pip install -r requirements.txt
-uvicorn main:app --host 127.0.0.1 --port 8000
+```
+</details>
+
+### 3. Start Everything
+```bash
+npm run dev
+```
+Starts the RAG service (`8000`), Node API (`5001`), admin app (`3001`), and client
+app (`3000`) in one terminal. `Ctrl+C` stops all of them. Use `npm run dev:api`,
+`npm run dev:rag`, `npm run dev:admin`, or `npm run dev:client` to start one.
+
+### 4. Demo Data
+```bash
+npm run seed
 ```
 
 ### 5. Create a PM or HR Account
