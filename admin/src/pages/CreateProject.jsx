@@ -23,13 +23,9 @@ export default function CreateProject() {
         try {
             const res = await api.get('/api/employees?eligible_tl=true');
             setEmployees(res.data);
-            // Sync employees to RAG
+            // The backend synchronizes the RAG index using its server-side secret.
             try {
-                await fetch(`${import.meta.env.VITE_RAG_API || 'http://localhost:8000'}/load-employees`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(res.data)
-                });
+                await api.post('/api/rag/sync-employees');
             } catch { }
         } catch { }
     };

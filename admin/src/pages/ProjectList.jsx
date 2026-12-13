@@ -52,6 +52,7 @@ export default function ProjectList() {
         setRiskSummary('');
         try {
             const res = await api.post('/api/rag/project-summary', {
+                project_id: p._id,
                 project_name: p.project,
                 company: p.company,
                 prob_statement: p.prob_statement,

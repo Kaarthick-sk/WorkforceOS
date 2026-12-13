@@ -6,7 +6,9 @@ import Allocation from './pages/Allocation';
 
 function PrivateRoute({ children }) {
   const token = localStorage.getItem('token');
-  return token ? children : <Navigate to="/" replace />;
+  const user = JSON.parse(localStorage.getItem('user') || '{}');
+  const isTeamLead = user.role === 'TeamLead' || user.role === 'user';
+  return token && isTeamLead ? children : <Navigate to="/" replace />;
 }
 
 export default function App() {

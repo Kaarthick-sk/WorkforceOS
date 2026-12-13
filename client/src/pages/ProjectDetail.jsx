@@ -50,6 +50,7 @@ export default function ProjectDetail() {
         setChatLoading(true);
         try {
             const res = await api.post('/api/rag/analyze-project', {
+                project_id: project._id,
                 project_name: project.project,
                 company: project.company,
                 prob_statement: project.prob_statement,

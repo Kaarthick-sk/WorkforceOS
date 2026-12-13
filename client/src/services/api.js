@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001';
 
 const api = axios.create({ baseURL: API_URL });
 
@@ -15,6 +15,8 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
     (res) => res,
     (err) => {
+        // Only authentication failures end the session. A 403 means the token
+        // is valid but the account lacks permission, so keep the user signed in.
         if (err.response?.status === 401) {
             localStorage.clear();
             window.location.href = '/';

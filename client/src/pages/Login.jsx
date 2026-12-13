@@ -16,6 +16,13 @@ export default function Login() {
         setLoading(true);
         try {
             const res = await api.post('/api/auth/login', form);
+            const role = res.data.user?.role;
+            if (role !== 'TeamLead' && role !== 'user') {
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                setError('This portal is for Team Lead accounts only.');
+                return;
+            }
             localStorage.setItem('token', res.data.token);
             localStorage.setItem('user', JSON.stringify(res.data.user));
             navigate('/dashboard');

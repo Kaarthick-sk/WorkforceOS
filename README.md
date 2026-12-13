@@ -16,11 +16,11 @@ A complete, high-performance Workforce Management System featuring an integrated
 
 ```text
 workforce-system/
-├── client/                 # React app for Employee Portal (Port 3000)
-├── admin/                  # React app for Admin Dashboard (Port 3001)
+├── client/                 # React app for Team Lead Portal (Port 3000)
+├── admin/                  # React app for PM / HR Dashboard (Port 3001)
 ├── server/
-│    ├── node-api/          # Main Express API (Port 5000)
-│    └── rag-python/        # Python RAG Service (Port 8000)
+│    ├── node-api/          # Main Express API (Port 5001)
+│    └── rag-python/        # Python RAG Service (Port 8000, local only)
 ```
 
 ---
@@ -32,48 +32,106 @@ workforce-system/
 - Python (3.9+)
 - MongoDB (Running locally on `mongodb://localhost:27017/workforce`)
 
-### 2. Backend Setup (Node.js)
+### 2. Environment Configuration
+```bash
+cp server/.env.example server/.env
+cp server/rag-python/.env.example server/rag-python/.env
+```
+Set a long random `JWT_SECRET`, and set the **same** `RAG_SHARED_SECRET` value in both
+files. The secret authenticates Express-to-FastAPI calls and must never be added to
+a frontend environment file. Adjust `CORS_ORIGINS` and `RAG_ALLOWED_ORIGINS` for
+the origins you actually run.
+
+The Node API loads `server/node-api/.env` first and falls back to `server/.env`.
+The Python service loads `server/rag-python/.env`.
+
+### 3. Backend Setup (Node.js)
 ```bash
 cd server/node-api
 npm install
 npm run dev
 ```
 
-### 3. RAG Service Setup (Python)
+### 4. RAG Service Setup (Python)
 ```bash
 cd server/rag-python
 python -m venv .venv
 ./.venv/Scripts/activate
 pip install -r requirements.txt
-uvicorn main:app --reload
+uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-### 4. Admin App Setup
+### 5. Create a PM or HR Account
+There is no built-in administrator login. Create the first account from the
+environment so credentials are never hardcoded:
+
+```bash
+cd server/node-api
+USER_USERNAME=pm1 \
+USER_PASSWORD='choose-a-strong-password' \
+USER_ROLE=PM \
+USER_FULLNAME='Project Manager' \
+npm run create-user
+```
+
+`USER_ROLE` accepts `PM`, `HR`, or `TeamLead`. Re-running the command updates the
+existing account. Team Lead accounts are also created automatically when a PM
+creates a project.
+
+### 6. Admin App Setup
 ```bash
 cd admin
 npm install
 npm run dev
 ```
-*Login with: `admin` / `admin`*
+Sign in with the PM or HR account created above.
 
-### 5. Client App Setup
+### 7. Client App Setup
 ```bash
 cd client
 npm install
 npm run dev
 ```
-*Login with credentials created by Admin (Team Lead account).*
+Sign in with a Team Lead account.
+
+---
+
+## 🔐 Authorization Model
+
+| Area | PM | HR | Team Lead |
+| --- | --- | --- | --- |
+| Employees: view | ✅ | ✅ | ❌ |
+| Employees: add / delete | ❌ | ✅ | ❌ |
+| Projects: list / create / update / delete | ✅ | ❌ | ❌ |
+| Projects: view own project | ✅ | ❌ | ✅ |
+| Project allocation | ✅ | ❌ | ✅ (own project) |
+| RAG recommendations / employee sync | ✅ | ❌ | ❌ |
+| RAG analysis / summary | ✅ | ❌ | ✅ (own project) |
+
+Roles are read from the database, never from the login request body. Invalid or
+expired JWTs return `401`; authenticated but unauthorized requests return `403`.
+The RAG service requires the `X-RAG-Secret` header for every data endpoint.
+
+---
+
+## 🧪 Tests
+
+```bash
+cd server/node-api
+npm test
+
+cd server/rag-python
+python -m unittest discover -s . -p "test_*.py"
+```
+
+The Node tests use the built-in `node --test` runner and stub external modules, so
+they do not require `npm install`. The application itself still requires its normal
+dependencies.
 
 ---
 
 ## 🤖 RAG Features
 
-1. **Intelligent Team Selection**: When an Admin creates a project, the system analyzes the "Technical Requirements" and "Problem Statement" against the employee database using **FAISS vector search** to recommend the most suitable members.
-2. **Project Risk Analysis**: On the Employee Dashboard, the RAG engine generates a real-time risk assessment based on project complexity and team size.
+1. **Intelligent Team Selection**: When a PM creates a project, the system analyzes the "Technical Requirements" and "Problem Statement" against the employee database using **FAISS vector search** to recommend the most suitable members.
+2. **Project Risk Analysis**: On the Team Lead Dashboard, the RAG engine generates a real-time risk assessment based on project complexity and team size.
 3. **AI Project Assistant**: A dedicated chat box in the Project Detail page allows users to ask complex questions like *"What are the technical risks of this project?"* or *"Who is responsible for the API integration?"* using retrieved project context.
-
----
-
-## 📝 Credentials
-- **Admin**: `admin` / `admin`
-- **User (TL)**: Created by Admin during Project Creation.

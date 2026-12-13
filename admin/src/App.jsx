@@ -9,11 +9,12 @@ function AdminRoute({ children, allowedRoles = ['PM', 'HR'] }) {
     const token = localStorage.getItem('adminToken');
     if (!token) return <Navigate to="/" replace />;
     
-    const user = JSON.parse(localStorage.getItem('adminUser') || '{"role": "PM"}');
-    const role = user.role || 'PM';
+    const user = JSON.parse(localStorage.getItem('adminUser') || '{}');
+    const role = user.role;
     
     if (!allowedRoles.includes(role)) {
-        return <Navigate to={role === 'HR' ? '/employees' : '/dashboard'} replace />;
+        if (role === 'HR') return <Navigate to="/employees" replace />;
+        return <Navigate to="/" replace />;
     }
     
     return children;

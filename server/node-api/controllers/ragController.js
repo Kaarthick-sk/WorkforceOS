@@ -1,42 +1,124 @@
-const axios = require('axios');
 const Project = require('../models/Project');
+const ragClient = require('../services/ragClient');
+const { ROLES } = require('../config/roles');
+const { isOptionalString } = require('../utils/validation');
+
+function memberNames(project) {
+    return (project.members || []).map(m => (typeof m === 'string' ? m : m.name)).filter(Boolean);
+}
+
+function bodyMemberNames(members) {
+    if (!Array.isArray(members) || members.length > 100) return [];
+    return members
+        .map(m => (typeof m === 'string' ? m : m && m.name))
+        .filter(name => typeof name === 'string' && name.trim())
+        .map(name => name.trim());
+}
+
+function validateBodyProjectFields(body) {
+    return isOptionalString(body.project_name, 200) &&
+        isOptionalString(body.company, 200) &&
+        isOptionalString(body.prob_statement, 5000) &&
+        isOptionalString(body.requirements, 5000) &&
+        isOptionalString(body.status, 50);
+}
+
+// Scope chart/analysis data to the Team Lead's own projects. PMs retain the
+// existing all-project view.
+async function getScopedProjects(req) {
+    if (req.user.role === ROLES.PM) {
+        return Project.find();
+    }
+    const or = [];
+    if (req.user.project) or.push({ _id: req.user.project });
+    if (req.user.fullname) or.push({ tl: req.user.fullname });
+    return or.length ? Project.find({ $or: or }) : [];
+}
 
 // POST /api/rag/recommend-members
 const recommendMembers = async (req, res) => {
+    const { requirements, deadline } = req.body || {};
+    if (!isOptionalString(requirements, 5000) || !isOptionalString(deadline, 200)) {
+        return res.status(400).json({ message: 'Invalid recommendation input' });
+    }
     try {
-        const response = await axios.post(`${process.env.RAG_API}/recommend-members`, req.body);
-        res.json(response.data);
+        const result = await ragClient.recommendMembers({
+            requirements: requirements || '',
+            deadline: deadline || ''
+        });
+        return res.json(result);
     } catch (err) {
-        res.status(503).json({ message: 'RAG service unavailable', error: err.message });
+        return ragClient.handleRagError(res, err);
     }
 };
 
 // POST /api/rag/analyze-project
 const analyzeProject = async (req, res) => {
+    const body = req.body || {};
+    const question = body.question === undefined ? 'What is the overview of this project?' : body.question;
+
+    if (!isOptionalString(question, 2000)) {
+        return res.status(400).json({ message: 'Invalid question' });
+    }
+    if (!validateBodyProjectFields(body)) {
+        return res.status(400).json({ message: 'Invalid project details' });
+    }
+
     try {
-        const projects = await Project.find();
-        console.log("📊 Projects count for RAG:", projects.length);
-        
+        const project = req.project;
+        // For Team Leads, project content is always taken from the database,
+        // never from the request body. PMs may use the legacy body-only path.
+        const source = project || body;
         const payload = {
-            ...req.body,
-            projects: projects
+            project_name: source.project_name || source.project || '',
+            company: source.company || '',
+            prob_statement: source.prob_statement || '',
+            requirements: source.requirements || '',
+            members: project ? memberNames(project) : bodyMemberNames(body.members),
+            question: question || 'What is the overview of this project?'
         };
-        
-        const response = await axios.post(`${process.env.RAG_API}/analyze-project`, payload);
-        res.json(response.data);
+
+        const projects = await getScopedProjects(req);
+        payload.projects = projects;
+        const result = await ragClient.analyzeProject(payload);
+        return res.json(result);
     } catch (err) {
-        res.status(503).json({ message: 'RAG service unavailable', error: err.message });
+        return ragClient.handleRagError(res, err);
     }
 };
 
 // POST /api/rag/project-summary
 const projectSummary = async (req, res) => {
+    const body = req.body || {};
+    if (!validateBodyProjectFields(body)) {
+        return res.status(400).json({ message: 'Invalid project details' });
+    }
+
     try {
-        const response = await axios.post(`${process.env.RAG_API}/project-summary`, req.body);
-        res.json(response.data);
+        const project = req.project;
+        const source = project || body;
+        const result = await ragClient.summarizeProject({
+            project_name: source.project_name || source.project || '',
+            company: source.company || '',
+            prob_statement: source.prob_statement || '',
+            requirements: source.requirements || '',
+            members: project ? memberNames(project) : bodyMemberNames(body.members),
+            status: source.status || 'Active'
+        });
+        return res.json(result);
     } catch (err) {
-        res.status(503).json({ message: 'RAG service unavailable', error: err.message });
+        return ragClient.handleRagError(res, err);
     }
 };
 
-module.exports = { recommendMembers, analyzeProject, projectSummary };
+// POST /api/rag/sync-employees
+const syncEmployees = async (req, res) => {
+    try {
+        const result = await ragClient.syncEmployeesToRag();
+        return res.json({ message: 'Employees synchronized', count: result.count });
+    } catch (err) {
+        return ragClient.handleRagError(res, err);
+    }
+};
+
+module.exports = { recommendMembers, analyzeProject, projectSummary, syncEmployees };

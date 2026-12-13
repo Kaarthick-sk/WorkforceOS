@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 export default function AdminLogin() {
-    const [form, setForm] = useState({ username: '', password: '', role: 'PM' });
+    const [form, setForm] = useState({ username: '', password: '' });
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
@@ -14,7 +14,7 @@ export default function AdminLogin() {
         setError('');
         setLoading(true);
         try {
-            const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/auth/login`, {
+            const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5001'}/api/auth/login`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(form)
@@ -22,9 +22,16 @@ export default function AdminLogin() {
             const data = await res.json();
 
             if (res.ok) {
+                const role = data.user?.role;
+                if (role !== 'PM' && role !== 'HR') {
+                    localStorage.removeItem('adminToken');
+                    localStorage.removeItem('adminUser');
+                    setError('This portal is for Project Manager and HR accounts only.');
+                    return;
+                }
                 localStorage.setItem('adminToken', data.token);
                 localStorage.setItem('adminUser', JSON.stringify(data.user));
-                if (data.user.role === 'HR') {
+                if (role === 'HR') {
                     navigate('/employees');
                 } else {
                     navigate('/dashboard');
@@ -51,25 +58,6 @@ export default function AdminLogin() {
                 {error && <div className="alert alert-error">⚠️ {error}</div>}
 
                 <form onSubmit={handleSubmit} style={{ marginTop: '24px' }}>
-                    <div className="form-group role-selector" style={{ marginBottom: '24px' }}>
-                        <label className="form-label">Login As</label>
-                        <div style={{ display: 'flex', gap: '12px' }}>
-                            <button
-                                type="button"
-                                className={`role-btn ${form.role === 'PM' ? 'active-pm' : ''}`}
-                                onClick={() => setForm({ ...form, role: 'PM' })}
-                            >
-                                Project Manager
-                            </button>
-                            <button
-                                type="button"
-                                className={`role-btn ${form.role === 'HR' ? 'active-hr' : ''}`}
-                                onClick={() => setForm({ ...form, role: 'HR' })}
-                            >
-                                HR Expert
-                            </button>
-                        </div>
-                    </div>
                     <div className="form-group" style={{ marginBottom: '20px' }}>
                         <label className="form-label" htmlFor="admin-username">Username</label>
                         <input
