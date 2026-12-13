@@ -1,6 +1,5 @@
-require('dotenv').config();
-// Also support a single server/.env shared by the Node and Python services.
-require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
+// Configuration for this service lives in server/node-api/.env.
+require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const { ROLES, normalizeRole, isCanonicalRole } = require('../config/roles');

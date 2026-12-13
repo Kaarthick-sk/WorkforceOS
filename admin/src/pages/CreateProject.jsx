@@ -29,7 +29,7 @@ export default function CreateProject() {
             } catch { }
         } catch { }
     };
-
+    
     const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
     const handleRecommend = async (e) => {

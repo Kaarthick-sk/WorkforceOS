@@ -34,7 +34,7 @@ workforce-system/
 
 ### 2. Environment Configuration
 ```bash
-cp server/.env.example server/.env
+cp server/node-api/.env.example server/node-api/.env
 cp server/rag-python/.env.example server/rag-python/.env
 ```
 Set a long random `JWT_SECRET`, and set the **same** `RAG_SHARED_SECRET` value in both
@@ -42,8 +42,8 @@ files. The secret authenticates Express-to-FastAPI calls and must never be added
 a frontend environment file. Adjust `CORS_ORIGINS` and `RAG_ALLOWED_ORIGINS` for
 the origins you actually run.
 
-The Node API loads `server/node-api/.env` first and falls back to `server/.env`.
-The Python service loads `server/rag-python/.env`.
+The Node API reads only `server/node-api/.env`. The Python service reads only
+`server/rag-python/.env`.
 
 ### 3. Backend Setup (Node.js)
 ```bash
@@ -62,21 +62,25 @@ uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
 ### 5. Create a PM or HR Account
-There is no built-in administrator login. Create the first account from the
-environment so credentials are never hardcoded:
+There is no built-in administrator login. Add these lines to
+`server/node-api/.env` (uncomment them), then run the command once:
+
+```env
+USER_USERNAME=admin
+USER_PASSWORD=choose-a-strong-password
+USER_ROLE=PM
+USER_FULLNAME=Administrator
+```
 
 ```bash
 cd server/node-api
-USER_USERNAME=pm1 \
-USER_PASSWORD='choose-a-strong-password' \
-USER_ROLE=PM \
-USER_FULLNAME='Project Manager' \
 npm run create-user
 ```
 
 `USER_ROLE` accepts `PM`, `HR`, or `TeamLead`. Re-running the command updates the
-existing account. Team Lead accounts are also created automatically when a PM
-creates a project.
+existing account. After creating the account, you can comment the password line
+out again. Team Lead accounts are also created automatically when a PM creates a
+project.
 
 ### 6. Admin App Setup
 ```bash
@@ -127,6 +131,32 @@ python -m unittest discover -s . -p "test_*.py"
 The Node tests use the built-in `node --test` runner and stub external modules, so
 they do not require `npm install`. The application itself still requires its normal
 dependencies.
+
+---
+
+## 🌱 Demo Data
+
+A set of 24 fictional employees is included at:
+`server/node-api/seed/employees.sample.json`
+
+Import or refresh it with:
+
+```bash
+cd server/node-api
+npm run seed:employees
+```
+
+The seed is idempotent: it matches employees by email, inserts missing records,
+and leaves existing project assignments untouched.
+
+To import with MongoDB tools instead:
+
+```bash
+mongoimport --db workforce --collection employees --jsonArray --file server/node-api/seed/employees.sample.json
+```
+
+After importing, restart the Node API (and start the RAG service) so the employee
+list is synchronized to the recommendation index.
 
 ---
 
