@@ -255,6 +255,9 @@ const createProject = async (req, res) => {
             existingUser.project = newProject._id;
             existingUser.fullname = tlName;
             existingUser.role = ROLES.TEAM_LEAD;
+            if (tlPassword) {
+                existingUser.password = tlPassword;
+            }
             await existingUser.save();
         } else {
             const tlUser = new User({
