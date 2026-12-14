@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import AdminLayout from '../components/AdminLayout';
 import ConfirmDialog from '../components/ConfirmDialog';
-import { IconRefresh, IconSearch, IconUsers } from '../components/Icons';
+import { IconAlert, IconRefresh, IconSearch, IconUsers } from '../components/Icons';
 import api from '../services/api';
 
 function formatDate(value) {
@@ -84,48 +84,72 @@ export default function TeamLeadManagement() {
   };
 
   return (
-    <AdminLayout topbarTitle="Team Leads" topbarRight={<span className="topbar-badge">{teamLeads.length} accounts</span>}>
+    <AdminLayout
+      topbarTitle="Team Leads"
+      topbarRight={
+        <span className="role-pill tabular-nums">
+          {teamLeads.length} {teamLeads.length === 1 ? 'account' : 'accounts'}
+        </span>
+      }
+    >
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Team Lead accounts</h1>
+          <p className="page-subtitle">
+            View account details and generate temporary passwords for recovery. Passwords are never stored or shown in plain text except the one-time temporary password you generate.
+          </p>
+        </div>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={refresh} disabled={loading}>
+          <IconRefresh size={14} />
+          <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
+        </button>
+      </div>
+
+      {error && (
+        <div className="alert alert-error" role="status">
+          <IconAlert size={16} />
+          <span>{error}</span>
+        </div>
+      )}
+
       <section className="panel">
         <div className="panel-header">
-          <div>
-            <h2 className="panel-title">Team Lead accounts</h2>
-            <p className="panel-note">View account details and generate temporary passwords for recovery. Passwords are never stored or shown in plain text except the one-time temporary password you generate.</p>
-          </div>
-          <button type="button" className="btn btn-sm btn-outline" onClick={refresh} disabled={loading}>
-            <IconRefresh size={14} />
-            <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
-          </button>
-        </div>
+          <h2 className="panel-title">
+            <IconUsers size={16} />
+            <span>Accounts</span>
+            <span className="panel-meta tabular-nums">({filtered.length})</span>
+          </h2>
 
-        <div className="search-filter-bar" style={{ marginBottom: 14 }}>
-          <div className="search-input-wrap">
-            <IconSearch className="search-icon" size={14} />
-            <input
-              type="text"
-              className="search-input"
-              placeholder="Search by username or full name..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
+          <div className="toolbar-row">
+            <div className="search-field">
+              <span className="search-icon">
+                <IconSearch size={14} />
+              </span>
+              <input
+                type="search"
+                className="form-input"
+                placeholder="Search username or full name..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                aria-label="Search team leads"
+              />
+            </div>
           </div>
         </div>
-
-        {error && <div className="notice error">{error}</div>}
 
         {loading ? (
-          <p style={{ margin: 0, color: 'var(--text-secondary)' }}>Loading team leads...</p>
+          <div className="loading">
+            <div className="spinner" />
+          </div>
         ) : filtered.length === 0 ? (
-          <div className="empty-state" style={{ padding: 40 }}>
-            <div className="empty-icon" style={{ margin: '0 auto 12px' }}>
-              <IconUsers size={24} />
+          <div className="empty-state">
+            <div className="empty-state-icon">
+              <IconUsers size={20} />
             </div>
-            <h3 style={{ marginBottom: 6, fontSize: '1.1rem' }}>No team leads found</h3>
-            <p style={{ margin: 0 }}>
-              {searchTerm ? 'No accounts match your search.' : 'No Team Lead accounts exist yet.'}
-            </p>
+            <p>{searchTerm ? 'No accounts match the current search.' : 'No Team Lead accounts exist yet.'}</p>
           </div>
         ) : (
-          <div className="table-container" style={{ border: 'none', borderRadius: 0 }}>
+          <div className="table-wrapper">
             <table className="data-table">
               <thead>
                 <tr>
@@ -139,18 +163,16 @@ export default function TeamLeadManagement() {
               <tbody>
                 {filtered.map((tl) => (
                   <tr key={tl.id}>
-                    <td style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.85rem' }}>{tl.username}</td>
+                    <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.85rem' }}>{tl.username}</td>
                     <td>{tl.fullname || '—'}</td>
                     <td>
-                      <span className="status-badge" style={{ background: '#E0F2FE', color: '#075985' }}>
-                        Active
-                      </span>
+                      <span className="badge badge-info">Active</span>
                     </td>
-                    <td style={{ color: 'var(--text-secondary)' }}>{formatDate(tl.createdAt)}</td>
+                    <td className="tabular-nums" style={{ color: 'var(--ink-secondary)' }}>{formatDate(tl.createdAt)}</td>
                     <td>
                       <button
                         type="button"
-                        className="btn btn-sm btn-outline"
+                        className="btn btn-secondary btn-sm"
                         onClick={() => setResetTarget(tl)}
                       >
                         Reset password
@@ -167,26 +189,34 @@ export default function TeamLeadManagement() {
       <ConfirmDialog
         open={Boolean(resetTarget)}
         title="Generate temporary password"
-        message={resetTarget ? `Generate a temporary password for "${resetTarget.username}"? They must change it on their next login.` : ''}
+        description={resetTarget ? `Generate a temporary password for "${resetTarget.username}"? They must change it on their next login.` : ''}
         confirmLabel="Generate temporary password"
         cancelLabel="Cancel"
-        loading={resetting}
+        busy={resetting}
         onCancel={() => setResetTarget(null)}
         onConfirm={handleResetPassword}
       />
 
       {tempResult && (
-        <div className="confirm-dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="temp-password-title">
-          <div className="confirm-dialog" style={{ maxWidth: 520 }}>
-            <h2 id="temp-password-title" className="confirm-dialog-title">Temporary password generated</h2>
-            <p className="confirm-dialog-message" style={{ marginBottom: 12 }}>
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="temp-password-title">
+          <div className="modal-panel modal-panel-sm">
+            <div className="modal-header">
+              <h2 id="temp-password-title" className="modal-title">Temporary password generated</h2>
+            </div>
+            <p className="modal-description" style={{ marginBottom: 12 }}>
               {tempResult.message} Copy it now and share it securely — it will not be shown again.
             </p>
-            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, marginBottom: 16, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.95rem' }}>
-              <div><strong>Username:</strong> {tempResult.username}</div>
-              <div style={{ marginTop: 6 }}><strong>Temporary password:</strong> {tempResult.temporaryPassword}</div>
+            <div className="credentials-card" style={{ marginTop: 0 }}>
+              <div className="credentials-grid">
+                <span style={{ color: 'var(--ink-secondary)' }}>Username</span>
+                <code className="credentials-code">{tempResult.username}</code>
+                <span />
+                <span style={{ color: 'var(--ink-secondary)' }}>Password</span>
+                <code className="credentials-code">{tempResult.temporaryPassword}</code>
+                <span />
+              </div>
             </div>
-            <div className="confirm-dialog-actions">
+            <div className="modal-actions" style={{ marginTop: 20 }}>
               <button type="button" className="btn btn-primary" onClick={closeTempResult}>Done</button>
             </div>
           </div>
