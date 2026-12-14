@@ -1,233 +1,439 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Sidebar from '../components/Sidebar';
+import AdminLayout from '../components/AdminLayout';
 import api from '../services/api';
+import {
+  IconAlert,
+  IconCheckCircle,
+  IconClose,
+  IconCopy,
+  IconFolder,
+  IconSpark,
+  IconUsers,
+} from '../components/Icons';
 
 const defaultForm = {
-    company: '', project: '', prob_statement: '', requirements: '', deadline: '', tl: '', tlPassword: ''
+  company: '',
+  project: '',
+  prob_statement: '',
+  requirements: '',
+  deadline: '',
+  tl: '',
 };
 
 export default function CreateProject() {
-    const [form, setForm] = useState(defaultForm);
-    const [employees, setEmployees] = useState([]);
-    const [submitting, setSubmitting] = useState(false);
-    const [message, setMessage] = useState(null);
-    const [ragMembers, setRagMembers] = useState([]);
-    const [selectedMembers, setSelectedMembers] = useState([]);
-    const [recommending, setRecommending] = useState(false);
-    const navigate = useNavigate();
+  const [form, setForm] = useState(defaultForm);
+  const [employees, setEmployees] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState(null);
+  const [assignError, setAssignError] = useState('');
+  const [ragMembers, setRagMembers] = useState([]);
+  const [selectedMembers, setSelectedMembers] = useState([]);
+  const [hasRecommended, setHasRecommended] = useState(false);
+  const [recommending, setRecommending] = useState(false);
+  const [copiedField, setCopiedField] = useState('');
+  const navigate = useNavigate();
 
-    useEffect(() => { fetchEmployees(); }, []);
+  useEffect(() => {
+    fetchEmployees();
+  }, []);
 
-    const fetchEmployees = async () => {
-        try {
-            const res = await api.get('/api/employees?eligible_tl=true');
-            setEmployees(res.data);
-            // Sync employees to RAG
-            try {
-                await fetch(`${import.meta.env.VITE_RAG_API || 'http://localhost:8000'}/load-employees`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(res.data)
-                });
-            } catch { }
-        } catch { }
-    };
+  const fetchEmployees = async () => {
+    try {
+      const res = await api.get('/api/employees?eligible_tl=true');
+      setEmployees(res.data || []);
+      try {
+        await api.post('/api/rag/sync-employees');
+      } catch {
+        // Non-blocking background index sync
+      }
+    } catch {
+      setEmployees([]);
+    }
+  };
 
-    const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+  const handleChange = (e) => {
+    setAssignError('');
+    setForm({ ...form, [e.target.name]: e.target.value });
+  };
 
-    const handleRecommend = async (e) => {
-        e.preventDefault();
-        if (!form.company || !form.project || !form.tl) {
-            setMessage({ type: 'error', text: 'Please fill in Client Company, Project Name, and select a Team Lead.' });
-            return;
-        }
-        setRecommending(true);
-        setMessage(null);
-        try {
-            const res = await api.post('/api/projects/recommend', {
-                requirements: form.requirements,
-                deadline: form.deadline
-            });
-            setRagMembers(res.data.recommended_members || []);
-            setSelectedMembers(res.data.recommended_members || []);
-            setMessage({ type: 'success', text: '🤖 Team recommendations ready! Review and adjust below.' });
-        } catch (err) {
-            setMessage({ type: 'error', text: '❌ Failed to get recommendations.' });
-        } finally {
-            setRecommending(false);
-        }
-    };
+  const derivedUsername = form.tl
+    ? form.tl.trim().toLowerCase().replace(/\s+/g, '_')
+    : '';
 
-    const handleAddMember = (e) => {
-        const name = e.target.value;
-        if (name && !selectedMembers.includes(name)) {
-            setSelectedMembers([...selectedMembers, name]);
-        }
-        e.target.value = "";
-    };
+  const copyValue = async (key, value) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(key);
+      setTimeout(() => setCopiedField(''), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
 
-    const handleRemoveMember = (name) => {
-        setSelectedMembers(selectedMembers.filter(m => m !== name));
-    };
+  const handleRecommend = async (e) => {
+    e.preventDefault();
+    setAssignError('');
+    if (!form.company.trim() || !form.project.trim() || !form.requirements.trim() || !form.tl) {
+      setMessage({
+        type: 'error',
+        text: 'Fill in Client Company, Project Name, Technical Requirements, and select a Team Lead.',
+      });
+      return;
+    }
 
-    const handleAssignTeam = async () => {
-        setSubmitting(true);
-        try {
-            const res = await api.post('/api/projects', {
-                ...form,
-                members: selectedMembers.map(m => ({ name: m }))
-            });
-            
-            const tlUser = res.data.tlCredentials.username;
-            const tlPass = form.tlPassword;
+    setRecommending(true);
+    setMessage(null);
+    try {
+      const res = await api.post('/api/projects/recommend', {
+        requirements: form.requirements,
+        deadline: form.deadline,
+      });
+      const members = res.data.recommended_members || [];
+      setRagMembers(members);
+      setSelectedMembers(members);
+      setHasRecommended(true);
+      setMessage({
+        type: 'success',
+        text:
+          members.length > 0
+            ? 'Team recommendations generated. Review or adjust the roster below before creating the project.'
+            : 'No additional members matched automatically. Add members manually or create the project with the Team Lead.',
+      });
+    } catch (err) {
+      setMessage({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to generate team recommendations.',
+      });
+    } finally {
+      setRecommending(false);
+    }
+  };
 
-            setMessage({ 
-                type: 'success', 
-                text: 'Project Created Successfully',
-                details: {
-                    title: 'Team Lead Created Successfully',
-                    username: tlUser,
-                    password: tlPass
-                }
-            });
-            setForm(defaultForm);
-            setRagMembers([]);
-            setSelectedMembers([]);
-            fetchEmployees(); // Refresh eligible TLs
-        } catch (err) {
-            setMessage({ type: 'error', text: err.response?.data?.message || '❌ Failed to create project.' });
-        } finally {
-            setSubmitting(false);
-        }
-    };
+  const handleAddMember = (e) => {
+    const name = e.target.value;
+    if (name && !selectedMembers.includes(name)) {
+      setSelectedMembers([...selectedMembers, name]);
+    }
+    e.target.value = '';
+  };
 
-    return (
-        <div className="admin-layout">
-            <Sidebar />
-            <main className="admin-main">
-                <div className="admin-topbar">
-                    <span className="topbar-title">Create New Project</span>
-                    <div className="topbar-right">
-                        <button className="btn btn-secondary btn-sm" onClick={() => navigate('/projects')}>
-                            📋 View All Projects
-                        </button>
-                    </div>
-                </div>
+  const handleRemoveMember = (name) => {
+    setSelectedMembers(selectedMembers.filter((m) => m !== name));
+  };
 
-                <div className="admin-content">
-                    <div className="page-header">
-                        <h1 className="page-title">Create New Project</h1>
-                        <p className="page-subtitle">Standardize your workforce allocation with AI-driven recommendations</p>
-                    </div>
+  const handleAssignTeam = async () => {
+    setAssignError('');
+    if (!form.company.trim() || !form.project.trim() || !form.tl) {
+      const msg = 'Client company, project name, and team lead are required.';
+      setAssignError(msg);
+      setMessage({ type: 'error', text: msg });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
 
-                    {message && (
-                        <div className={`alert alert-${message.type === 'success' ? 'success' : 'error'}`} style={{ padding: '20px', marginBottom: '24px' }}>
-                            <div style={{ fontWeight: 700, fontSize: '16px', marginBottom: message.details ? '12px' : '0' }}>{message.text}</div>
-                            {message.details && (
-                                <div style={{ background: 'rgba(255,255,255,0.1)', padding: '16px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)' }}>
-                                    <div style={{ fontWeight: 600, color: 'var(--success)', marginBottom: '8px' }}>{message.details.title}</div>
-                                    <div style={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: '8px', fontSize: '14px' }}>
-                                        <span style={{ color: 'var(--text-muted)' }}>Username:</span>
-                                        <strong style={{ letterSpacing: '0.5px' }}>{message.details.username}</strong>
-                                        <span style={{ color: 'var(--text-muted)' }}>Password:</span>
-                                        <strong style={{ letterSpacing: '0.5px' }}>{message.details.password}</strong>
-                                    </div>
-                                    <p style={{ marginTop: '12px', fontSize: '12px', opacity: 0.8 }}>Please share these credentials with the assigned Team Lead.</p>
-                                </div>
-                            )}
-                        </div>
-                    )}
+    setSubmitting(true);
+    try {
+      const res = await api.post('/api/projects', {
+        ...form,
+        company: form.company.trim(),
+        project: form.project.trim(),
+        tl: form.tl.trim(),
+        members: selectedMembers.map((m) => ({ name: m })),
+      });
 
-                    <div className="card animate-in" style={{ marginBottom: '24px', padding: '24px' }}>
-                        <div className="card-title" style={{ marginBottom: '20px' }}>📁 Project Details</div>
-                        <form onSubmit={handleRecommend}>
-                            <div className="form-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
-                                <div className="form-group">
-                                    <label className="form-label" style={{ fontWeight: 600 }}>Client Company *</label>
-                                    <input className="form-input" type="text" name="company" placeholder="Enter client company name" value={form.company} onChange={handleChange} required />
-                                </div>
-                                <div className="form-group">
-                                    <label className="form-label" style={{ fontWeight: 600 }}>Project Name *</label>
-                                    <input className="form-input" type="text" name="project" placeholder="Enter project name" value={form.project} onChange={handleChange} required />
-                                </div>
-                            </div>
+      const tlUser = res.data.tlCredentials?.username || derivedUsername;
+      const tlPass = res.data.tlCredentials?.password;
+      const isTemp = Boolean(res.data.tlCredentials?.isTemporaryPassword);
 
-                            <div className="form-group" style={{ marginBottom: '20px' }}>
-                                <label className="form-label" style={{ fontWeight: 600 }}>Problem Statement</label>
-                                <textarea className="form-textarea" name="prob_statement" placeholder="Describe the project goal or problem statement" value={form.prob_statement} onChange={handleChange} rows={3} />
-                            </div>
+      setMessage({
+        type: 'success',
+        text: 'Project created successfully.',
+        details: {
+          title: isTemp ? 'Team Lead temporary credentials' : 'Team Lead account',
+          username: tlUser,
+          password: tlPass || '',
+          note: isTemp
+            ? 'Share this temporary password securely. The Team Lead must change it on first login. You can also reset it later from Team Leads page.'
+            : 'Existing Team Lead account was linked to this project (password unchanged).',
+        },
+      });
+      setForm(defaultForm);
+      setRagMembers([]);
+      setSelectedMembers([]);
+      setHasRecommended(false);
+      fetchEmployees();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      const errMsg = err.response?.data?.message || 'Failed to create project.';
+      setAssignError(errMsg);
+      setMessage({ type: 'error', text: errMsg });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
-                            <div className="form-group" style={{ marginBottom: '20px' }}>
-                                <label className="form-label" style={{ fontWeight: 600 }}>Technical Requirements *</label>
-                                <textarea className="form-textarea" name="requirements" placeholder="Describe project technical requirements (e.g. React, Node.js, Python)" value={form.requirements} onChange={handleChange} rows={3} required />
-                            </div>
-
-                            <div className="form-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
-                                <div className="form-group">
-                                    <label className="form-label" style={{ fontWeight: 600 }}>Deadline / Period</label>
-                                    <input className="form-input" type="text" name="deadline" placeholder="Select deadline date or period" value={form.deadline} onChange={handleChange} />
-                                </div>
-                                <div className="form-group">
-                                    <label className="form-label" style={{ fontWeight: 600 }}>Team Lead *</label>
-                                    <select className="form-select" name="tl" value={form.tl} onChange={handleChange} required>
-                                        <option value="">— Select Eligible Team Lead —</option>
-                                        {employees.map(emp => (
-                                            <option key={emp._id} value={emp.name}>{emp.name}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div className="form-group" style={{ marginBottom: '24px' }}>
-                                <label className="form-label" style={{ fontWeight: 600 }}>Team Lead Login Password *</label>
-                                <input className="form-input" type="password" name="tlPassword" placeholder="Set password for Team Lead login" value={form.tlPassword} onChange={handleChange} required />
-                            </div>
-
-                            <button className="btn btn-primary" type="submit" disabled={recommending || submitting} style={{ padding: '12px 24px', fontWeight: 600 }}>
-                                {recommending ? '🤖 Generating Recommendations...' : '🔍 Get AI Recommendations'}
-                            </button>
-                        </form>
-                    </div>
-
-                    {/* PART 1 & 9: TEAM VERIFICATION UI */}
-                    {(ragMembers.length > 0 || selectedMembers.length > 0) && (
-                        <div className="card animate-in" style={{ borderColor: 'var(--primary)' }}>
-                            <div className="card-title">👥 Verify & Assign Team</div>
-                            <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '16px' }}>
-                                Review AI recommendations. Add or remove members manually if needed.
-                            </p>
-
-                            <div className="team-review-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '12px', marginBottom: '20px' }}>
-                                {selectedMembers.map(name => (
-                                    <div key={name} className="member-tag" style={{
-                                        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                                        background: 'rgba(255,255,255,0.05)', padding: '8px 12px', borderRadius: '6px',
-                                        border: '1px solid var(--border)'
-                                    }}>
-                                        <span>👤 {name}</span>
-                                        <button className="btn-icon" onClick={() => handleRemoveMember(name)} style={{ color: 'var(--error)', background: 'none', border: 'none', cursor: 'pointer' }}>✕</button>
-                                    </div>
-                                ))}
-                            </div>
-
-                            <div className="form-group">
-                                <label className="form-label">Add Member Manually</label>
-                                <select className="form-select" onChange={handleAddMember} value="">
-                                    <option value="">— Choose Employee —</option>
-                                    {employees.filter(e => e.name !== form.tl && !selectedMembers.includes(e.name)).map(emp => (
-                                        <option key={emp._id} value={emp.name}>{emp.name} ({emp.role || 'Member'})</option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            <button className="btn btn-success" onClick={handleAssignTeam} disabled={submitting} style={{ marginTop: '10px', width: '100%' }}>
-                                {submitting ? 'Saving...' : '✅ Assign Team & Create Project'}
-                            </button>
-                        </div>
-                    )}
-                </div>
-            </main>
+  return (
+    <AdminLayout
+      topbarTitle="Create Project"
+      topbarRight={
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => navigate('/projects')}
+        >
+          <IconFolder size={14} />
+          <span>View all projects</span>
+        </button>
+      }
+    >
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Create New Project</h1>
+          <p className="page-subtitle">
+            Define project requirements, generate skill-matched team recommendations, and provision Team Lead access.
+          </p>
         </div>
-    );
+      </div>
+
+      {message && (
+        <div
+          className={`alert ${message.type === 'success' ? 'alert-success' : 'alert-error'}`}
+          style={{ flexDirection: 'column', gap: '8px' }}
+          role="status"
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
+            {message.type === 'success' ? <IconCheckCircle size={16} /> : <IconAlert size={16} />}
+            <span>{message.text}</span>
+          </div>
+
+          {message.details && (
+            <div className="credentials-card" style={{ width: '100%' }}>
+              <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--status-success)' }}>
+                {message.details.title}
+              </div>
+              <div className="credentials-grid">
+                <span style={{ color: 'var(--ink-secondary)' }}>Username</span>
+                <code className="credentials-code">{message.details.username}</code>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => copyValue('username', message.details.username)}
+                >
+                  <IconCopy size={13} />
+                  <span>{copiedField === 'username' ? 'Copied' : 'Copy'}</span>
+                </button>
+
+                <span style={{ color: 'var(--ink-secondary)' }}>Password</span>
+                <code className="credentials-code">{message.details.password || '—'}</code>
+                {message.details.password ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => copyValue('password', message.details.password)}
+                  >
+                    <IconCopy size={13} />
+                    <span>{copiedField === 'password' ? 'Copied' : 'Copy'}</span>
+                  </button>
+                ) : (
+                  <span />
+                )}
+              </div>
+              <p className="form-hint" style={{ marginTop: '10px' }}>
+                {message.details.note}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      <section className="panel" style={{ marginBottom: '20px' }}>
+        <div className="panel-header">
+          <h2 className="panel-title">Project details</h2>
+          <span className="panel-meta">Required fields marked with *</span>
+        </div>
+
+        <form onSubmit={handleRecommend} noValidate>
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label" htmlFor="proj-company">Client company *</label>
+              <input
+                id="proj-company"
+                className="form-input"
+                type="text"
+                name="company"
+                placeholder="e.g. Acme Logistics"
+                value={form.company}
+                onChange={handleChange}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="proj-name">Project name *</label>
+              <input
+                id="proj-name"
+                className="form-input"
+                type="text"
+                name="project"
+                placeholder="e.g. Dispatch Forecasting Portal"
+                value={form.project}
+                onChange={handleChange}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="proj-problem">Problem statement</label>
+            <textarea
+              id="proj-problem"
+              className="form-textarea"
+              name="prob_statement"
+              placeholder="Describe the business goal or problem statement"
+              value={form.prob_statement}
+              onChange={handleChange}
+              rows={3}
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="proj-requirements">Technical requirements *</label>
+            <textarea
+              id="proj-requirements"
+              className="form-textarea"
+              name="requirements"
+              placeholder="Specify required skills and stack (e.g. React, Node.js, Python, RAG)"
+              value={form.requirements}
+              onChange={handleChange}
+              rows={3}
+              required
+            />
+          </div>
+
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label" htmlFor="proj-deadline">Deadline / Period</label>
+              <input
+                id="proj-deadline"
+                className="form-input"
+                type="text"
+                name="deadline"
+                placeholder="e.g. 2026-06-30 or 12 weeks"
+                value={form.deadline}
+                onChange={handleChange}
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="proj-tl">Team Lead *</label>
+              <select
+                id="proj-tl"
+                className="form-select"
+                name="tl"
+                value={form.tl}
+                onChange={handleChange}
+                required
+              >
+                <option value="">Select eligible Team Lead</option>
+                {employees.map((emp) => (
+                  <option key={emp._id} value={emp.name}>
+                    {emp.name}
+                  </option>
+                ))}
+              </select>
+              {derivedUsername && (
+                <div className="form-hint">
+                  Portal username: <code className="mono">{derivedUsername}</code>
+                </div>
+              )}
+              <div className="form-hint">
+                A temporary password will be generated. Share it with the Team Lead; they must change it on first login.
+              </div>
+            </div>
+          </div>
+
+          <button
+            className="btn btn-intel"
+            type="submit"
+            disabled={recommending || submitting}
+          >
+            <IconSpark size={15} />
+            <span>
+              {recommending ? 'Generating recommendations...' : 'Get AI team recommendations'}
+            </span>
+          </button>
+        </form>
+      </section>
+
+      {(hasRecommended || ragMembers.length > 0 || selectedMembers.length > 0) && (
+        <section className="panel panel-intel">
+          <div className="panel-header">
+            <div className="panel-title">
+              <IconUsers size={16} />
+              <span>Verify and assign team</span>
+              <span className="intel-tag">RAG Matched</span>
+            </div>
+            <span className="panel-meta tabular-nums">
+              {selectedMembers.length} {selectedMembers.length === 1 ? 'member' : 'members'} selected
+            </span>
+          </div>
+
+          <p className="panel-meta" style={{ marginBottom: '16px' }}>
+            Review the recommended candidates and add or remove team members before finalizing.
+          </p>
+
+          <div className="team-review-grid">
+            {selectedMembers.map((name) => (
+              <div key={name} className="member-tag">
+                <span>{name}</span>
+                <button
+                  type="button"
+                  className="member-remove-btn"
+                  onClick={() => handleRemoveMember(name)}
+                  aria-label={`Remove ${name}`}
+                >
+                  <IconClose size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="add-member-select">Add member manually</label>
+            <select
+              id="add-member-select"
+              className="form-select"
+              onChange={handleAddMember}
+              value=""
+            >
+              <option value="">Choose an employee...</option>
+              {employees
+                .filter((e) => e.name !== form.tl && !selectedMembers.includes(e.name))
+                .map((emp) => (
+                  <option key={emp._id} value={emp.name}>
+                    {emp.name} ({emp.role || 'Member'})
+                  </option>
+                ))}
+            </select>
+          </div>
+
+          {assignError && (
+            <div className="alert alert-error" role="alert">
+              <IconAlert size={16} />
+              <span>{assignError}</span>
+            </div>
+          )}
+
+          <button
+            className="btn btn-primary btn-full"
+            type="button"
+            onClick={handleAssignTeam}
+            disabled={submitting}
+          >
+            {submitting ? 'Creating project...' : 'Assign team and create project'}
+          </button>
+        </section>
+      )}
+    </AdminLayout>
+  );
 }

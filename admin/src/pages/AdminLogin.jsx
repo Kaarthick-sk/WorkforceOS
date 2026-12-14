@@ -1,114 +1,138 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import api from '../services/api';
+import { BrandMark, IconAlert } from '../components/Icons';
 
 export default function AdminLogin() {
-    const [form, setForm] = useState({ username: '', password: '', role: 'PM' });
-    const [error, setError] = useState('');
-    const [loading, setLoading] = useState(false);
-    const navigate = useNavigate();
+  const [form, setForm] = useState({ username: '', password: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const navigate = useNavigate();
 
-    const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
+  };
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        setError('');
-        setLoading(true);
-        try {
-            const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/auth/login`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(form)
-            });
-            const data = await res.json();
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (loading) return;
 
-            if (res.ok) {
-                localStorage.setItem('adminToken', data.token);
-                localStorage.setItem('adminUser', JSON.stringify(data.user));
-                if (data.user.role === 'HR') {
-                    navigate('/employees');
-                } else {
-                    navigate('/dashboard');
-                }
-            } else {
-                setError(data.message || 'Invalid credentials.');
-            }
-        } catch (err) {
-            setError('Connection error. Is the server running?');
-        } finally {
-            setLoading(false);
-        }
-    };
+    if (!form.username.trim() || !form.password) {
+      setError('Enter both username and password.');
+      return;
+    }
 
-    return (
-        <div className="login-page">
-            <div className="login-card">
-                <div className="login-logo">
-                    <div className="login-logo-icon">⚙️</div>
-                    <span className="login-title">Admin Panel</span>
-                </div>
-                <p className="login-subtitle">Workforce Management System — Admin Access</p>
+    setError('');
+    setLoading(true);
+    try {
+      const res = await api.post('/api/auth/login', {
+        username: form.username.trim(),
+        password: form.password,
+      });
+      const data = res.data;
+      const role = data.user?.role;
+      if (role !== 'PM' && role !== 'HR') {
+        localStorage.removeItem('adminToken');
+        localStorage.removeItem('adminUser');
+        setError('This portal is restricted to Project Manager and HR accounts.');
+        return;
+      }
+      localStorage.setItem('adminToken', data.token);
+      localStorage.setItem('adminUser', JSON.stringify(data.user));
+      if (role === 'HR') {
+        navigate('/employees');
+      } else {
+        navigate('/dashboard');
+      }
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          'Sign-in failed. Verify your username and password.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
-                {error && <div className="alert alert-error">⚠️ {error}</div>}
-
-                <form onSubmit={handleSubmit} style={{ marginTop: '24px' }}>
-                    <div className="form-group role-selector" style={{ marginBottom: '24px' }}>
-                        <label className="form-label">Login As</label>
-                        <div style={{ display: 'flex', gap: '12px' }}>
-                            <button
-                                type="button"
-                                className={`role-btn ${form.role === 'PM' ? 'active-pm' : ''}`}
-                                onClick={() => setForm({ ...form, role: 'PM' })}
-                            >
-                                Project Manager
-                            </button>
-                            <button
-                                type="button"
-                                className={`role-btn ${form.role === 'HR' ? 'active-hr' : ''}`}
-                                onClick={() => setForm({ ...form, role: 'HR' })}
-                            >
-                                HR Expert
-                            </button>
-                        </div>
-                    </div>
-                    <div className="form-group" style={{ marginBottom: '20px' }}>
-                        <label className="form-label" htmlFor="admin-username">Username</label>
-                        <input
-                            id="admin-username"
-                            className="form-input"
-                            type="text"
-                            name="username"
-                            placeholder="Enter your username"
-                            value={form.username}
-                            onChange={handleChange}
-                            required
-                            autoComplete="username"
-                        />
-                    </div>
-                    <div className="form-group" style={{ marginBottom: '24px' }}>
-                        <label className="form-label" htmlFor="admin-password">Password</label>
-                        <input
-                            id="admin-password"
-                            className="form-input"
-                            type="password"
-                            name="password"
-                            placeholder="Enter your password"
-                            value={form.password}
-                            onChange={handleChange}
-                            required
-                            autoComplete="current-password"
-                        />
-                    </div>
-                    <button
-                        id="admin-login-submit"
-                        className="btn btn-primary btn-full"
-                        type="submit"
-                        disabled={loading}
-                        style={{ padding: '12px', fontWeight: 600 }}
-                    >
-                        {loading ? '🔄 Authenticating...' : '🔐 Sign In'}
-                    </button>
-                </form>
-            </div>
+  return (
+    <div className="auth-split">
+      <section className="auth-brief" aria-label="WorkforceOS Admin overview">
+        <div className="auth-brief-brand">
+          <span className="auth-brief-mark">
+            <BrandMark size={18} />
+          </span>
+          <span>WorkforceOS</span>
         </div>
-    );
+
+        <div className="auth-brief-body">
+          <span className="auth-brief-kicker">PM &amp; HR Control Plane</span>
+          <h1 className="auth-brief-heading">Centralized staffing, directory governance, and AI team assembly.</h1>
+          <p className="auth-brief-copy">
+            Maintain workforce availability records, assemble skill-matched project teams via RAG indexing, and monitor portfolio delivery health.
+          </p>
+          <ul className="auth-brief-list">
+            <li><span className="auth-brief-dot" />Role-scoped access for Project Managers and HR</li>
+            <li><span className="auth-brief-dot" />Skill-indexed team recommendations and TL provisioning</li>
+            <li><span className="auth-brief-dot" />Live portfolio status and delivery risk assessment</li>
+          </ul>
+        </div>
+
+        <div className="auth-brief-footer">WorkforceOS Operations Console</div>
+      </section>
+
+      <main className="auth-form-pane">
+        <div className="auth-form-box">
+          <h2 className="auth-form-title">Sign in to Admin Console</h2>
+          <p className="auth-form-subtitle">Enter your Project Manager or HR credentials to continue.</p>
+
+          {error && (
+            <div className="alert alert-error" role="alert">
+              <IconAlert size={16} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="form-group">
+              <label className="form-label" htmlFor="admin-username">Username</label>
+              <input
+                id="admin-username"
+                className="form-input"
+                type="text"
+                name="username"
+                placeholder="Enter your username"
+                value={form.username}
+                onChange={handleChange}
+                autoComplete="username"
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="admin-password">Password</label>
+              <input
+                id="admin-password"
+                className="form-input"
+                type="password"
+                name="password"
+                placeholder="Enter your password"
+                value={form.password}
+                onChange={handleChange}
+                autoComplete="current-password"
+              />
+            </div>
+
+            <button
+              id="admin-login-submit"
+              className="btn btn-primary btn-full"
+              type="submit"
+              disabled={loading}
+            >
+              {loading ? 'Signing in...' : 'Sign in'}
+            </button>
+          </form>
+        </div>
+      </main>
+    </div>
+  );
 }

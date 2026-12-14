@@ -1,0 +1,23 @@
+{
+  "name": "workforceos",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "setup": "npm run setup:env && npm run setup:node && npm run setup:rag",
+    "setup:env": "node scripts/setup-env.js",
+    "setup:node": "npm install --no-audit --no-fund && npm --prefix server/node-api install --no-audit --no-fund && npm --prefix admin install --no-audit --no-fund && npm --prefix client install --no-audit --no-fund",
+    "setup:rag": "node scripts/setup-rag.js",
+    "dev": "concurrently -k -n RAG,API,ADMIN,CLIENT -c magenta,cyan,green,yellow \"npm run dev:rag\" \"npm run dev:api\" \"npm run dev:admin\" \"npm run dev:client\"",
+    "dev:rag": "node scripts/rag-python.js -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload",
+    "dev:api": "npm --prefix server/node-api run dev",
+    "dev:admin": "npm --prefix admin run dev",
+    "dev:client": "npm --prefix client run dev",
+    "seed": "npm --prefix server/node-api run seed:employees",
+    "create-user": "npm --prefix server/node-api run create-user",
+    "test": "npm --prefix server/node-api test",
+    "test:rag": "node scripts/rag-python.js -m unittest discover -s . -p \"test_*.py\""
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

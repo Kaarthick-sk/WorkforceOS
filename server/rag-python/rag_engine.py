@@ -105,7 +105,7 @@ def analyze_project_rag(project_name: str, company: str, prob_statement: str,
 def generate_chart_data(query: str, projects: list) -> dict:
     """Analyze query and return aggregated counts for charts from fresh project data."""
     q_lower = query.lower()
-    print(f"📈 Generating chart data from {len(projects)} projects")
+    print(f"Generating chart data from {len(projects)} projects")
     
     # 1. Projects by Language/Technology (Logic from Part 4)
     if any(w in q_lower for w in ["language", "tech", "node", "react", "python"]):

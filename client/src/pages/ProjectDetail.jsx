@@ -1,281 +1,313 @@
 import { useEffect, useState, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import api from '../services/api';
 import ChartRenderer from '../components/ChartRenderer';
+import Navbar from '../components/Navbar';
+import { IconArrowLeft, IconSend, IconSliders, IconSpark, IconUsers } from '../components/Icons';
 
 function getStatusBadge(status) {
-    const map = { Active: 'badge-success', Completed: 'badge-info', 'On Hold': 'badge-warning', Cancelled: 'badge-danger' };
-    return map[status] || 'badge-info';
+  const map = {
+    Active: 'badge-success',
+    Completed: 'badge-info',
+    'On Hold': 'badge-warning',
+    Cancelled: 'badge-danger',
+  };
+  return map[status] || 'badge-info';
 }
 
 export default function ProjectDetail() {
-    const { id } = useParams();
-    const navigate = useNavigate();
-    const [project, setProject] = useState(null);
-    const [loading, setLoading] = useState(true);
-    const [messages, setMessages] = useState([]);
-    const [question, setQuestion] = useState('');
-    const [chatLoading, setChatLoading] = useState(false);
-    const chatEndRef = useRef(null);
-    const chatContainerRef = useRef(null);
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [project, setProject] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [messages, setMessages] = useState([]);
+  const [question, setQuestion] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
+  const chatContainerRef = useRef(null);
 
-    useEffect(() => { fetchProject(); }, [id]);
-    useEffect(() => {
-        if (chatContainerRef.current) {
-            chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-        }
-    }, [messages]);
+  useEffect(() => {
+    fetchProject();
+  }, [id]);
 
-    const fetchProject = async () => {
-        setLoading(true);
-        try {
-            const res = await api.get(`/api/projects/${id}`);
-            setProject(res.data);
-            setMessages([{
-                role: 'ai',
-                text: `👋 Hi! I'm your AI assistant for **${res.data.project}**. Ask me about risks, team composition, progress, or any recommendations.`
-            }]);
-        } catch {
-            navigate('/dashboard');
-        } finally {
-            setLoading(false);
-        }
-    };
+  useEffect(() => {
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+    }
+  }, [messages]);
 
-    const handleAsk = async () => {
-        if (!question.trim() || !project) return;
-        const userQ = question.trim();
-        setMessages(prev => [...prev, { role: 'user', text: userQ }]);
-        setQuestion('');
-        setChatLoading(true);
-        try {
-            const res = await api.post('/api/rag/analyze-project', {
-                project_name: project.project,
-                company: project.company,
-                prob_statement: project.prob_statement,
-                requirements: project.requirements,
-                members: (project.members || []).map(m => typeof m === 'string' ? m : m.name),
-                question: userQ
-            });
-            
-            const data = res.data;
-            setMessages(prev => [...prev, { 
-                role: 'ai', 
-                text: data.response || 'No response.',
-                type: data.type || 'text',
-                chart: data.chart || (data.type === 'chart' ? { chartType: data.chartType, data: data.data, title: data.title } : null)
-            }]);
-        } catch {
-            setMessages(prev => [...prev, { role: 'ai', text: '⚠️ AI assistant is temporarily unavailable.' }]);
-        } finally {
-            setChatLoading(false);
-        }
-    };
+  const fetchProject = async () => {
+    setLoading(true);
+    try {
+      const res = await api.get(`/api/projects/${id}`);
+      setProject(res.data);
+      setMessages([
+        {
+          role: 'ai',
+          text: `Ready to analyze ${res.data.project}. Ask about delivery risks, team composition, workload distribution, or recommended adjustments.`,
+        },
+      ]);
+    } catch {
+      navigate('/dashboard');
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    const handleKeyDown = (e) => {
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleAsk(); }
-    };
+  const handleAsk = async () => {
+    if (!question.trim() || !project) return;
+    const userQ = question.trim();
+    setMessages((prev) => [...prev, { role: 'user', text: userQ }]);
+    setQuestion('');
+    setChatLoading(true);
+    try {
+      const res = await api.post('/api/rag/analyze-project', {
+        project_id: project._id,
+        project_name: project.project,
+        company: project.company,
+        prob_statement: project.prob_statement,
+        requirements: project.requirements,
+        members: (project.members || []).map((m) => (typeof m === 'string' ? m : m.name)),
+        question: userQ,
+      });
 
-    const suggestedQuestions = [
-        'What are the main risks?',
-        'How is the team performing?',
-        'Any recommendations?',
-    ];
+      const data = res.data;
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'ai',
+          text: data.response || 'No response returned.',
+          type: data.type || 'text',
+          chart:
+            data.chart ||
+            (data.type === 'chart'
+              ? { chartType: data.chartType, data: data.data, title: data.title }
+              : null),
+        },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        { role: 'ai', text: 'The AI analyst service is temporarily unavailable. Try again shortly.' },
+      ]);
+    } finally {
+      setChatLoading(false);
+    }
+  };
 
-    if (loading) return <div className="loading"><div className="spinner"></div></div>;
-    if (!project) return null;
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleAsk();
+    }
+  };
 
-    const memberCount = project.members?.length || 0;
+  const suggestedQuestions = [
+    'What are the main delivery risks?',
+    'How is the team performing?',
+    'What allocation changes do you recommend?',
+  ];
 
+  if (loading) {
     return (
-        <div className="page-wrapper">
-            <nav className="navbar">
-                <a className="navbar-brand" href="/dashboard">
-                    <div className="brand-icon">🏢</div>
-                    WorkforceOS
-                </a>
-                <div className="navbar-actions">
-                    <button id="logout-btn" className="btn btn-secondary btn-sm" onClick={() => { localStorage.clear(); navigate('/'); }}>
-                        🚪 Logout
-                    </button>
-                </div>
-            </nav>
-
-            <div className="main-content">
-                <a className="back-link" href="/dashboard">← Back to Dashboard</a>
-
-                <div className="page-header">
-                    <h1 className="page-title">{project.project}</h1>
-                    <p className="page-subtitle">{project.company}</p>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '24px', alignItems: 'start' }}>
-                    {/* Left Sidebar */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                        {/* Project Info */}
-                        <div className="card animate-in">
-                            <div className="card-title">📋 Project Info</div>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '12px' }}>
-                                {[
-                                    ['Status', <span className={`badge ${getStatusBadge(project.status)}`}>{project.status}</span>],
-                                    ['Client', project.company],
-                                    ['Team Lead', `👤 ${project.tl}`],
-                                    ['Deadline', project.period_alloted || '—'],
-                                    ['Assigned', project.assigned_date || '—'],
-                                ].map(([label, value]) => (
-                                    <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                                        <span style={{ color: 'var(--text-muted)' }}>{label}</span>
-                                        <span style={{ fontWeight: 500 }}>{value}</span>
-                                    </div>
-                                ))}
-                            </div>
-                            {project.prob_statement && (
-                                <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
-                                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px' }}>Problem Statement</div>
-                                    <div style={{ fontSize: '13px', lineHeight: '1.6' }}>{project.prob_statement}</div>
-                                </div>
-                            )}
-                            {project.requirements && (
-                                <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
-                                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px' }}>Requirements</div>
-                                    <div style={{ fontSize: '13px', lineHeight: '1.6' }}>{project.requirements}</div>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Team Members Card */}
-                        <div className="card animate-in">
-                            <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                👥 Team ({memberCount})
-                                <button
-                                    className="btn btn-secondary btn-sm"
-                                    onClick={() => navigate(`/project/${id}/allocation`)}
-                                    style={{ fontSize: '11px' }}
-                                >
-                                    ⚙️ Manage
-                                </button>
-                            </div>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '12px' }}>
-                                {project.members?.map((m, i) => (
-                                    <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: i < memberCount - 1 ? '1px solid var(--border)' : 'none' }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                            <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: m.role === 'TL' ? 'var(--accent)' : 'var(--bg-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 700, color: m.role === 'TL' ? '#fff' : 'var(--text-primary)' }}>
-                                                {m.name?.[0]?.toUpperCase()}
-                                            </div>
-                                            <div>
-                                                <div style={{ fontSize: '13px', fontWeight: 500 }}>{m.name}</div>
-                                                <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{m.role === 'TL' ? '👑 Team Lead' : 'Team Member'}</div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Right: AI Chat */}
-                    <div className="card animate-in" style={{ display: 'flex', flexDirection: 'column', height: '550px', position: 'relative' }}>
-                        <div className="card-title">🤖 AI Project Assistant</div>
-                        <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '0 0 12px' }}>
-                            Ask about risks, team performance, progress, or get recommendations.
-                        </p>
-
-                        {/* Messages Container */}
-                        <div id="chat-container" ref={chatContainerRef} style={{ 
-                            height: '400px', 
-                            overflowY: 'auto', 
-                            display: 'flex', 
-                            flexDirection: 'column', 
-                            gap: '12px', 
-                            padding: '12px',
-                            background: 'rgba(0,0,0,0.1)',
-                            borderRadius: '8px',
-                            marginBottom: '12px'
-                        }}>
-                            {messages.map((msg, i) => (
-                                <div key={i} style={{
-                                    maxWidth: '90%',
-                                    alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
-                                    background: msg.role === 'user' ? 'var(--accent)' : 'var(--bg-secondary)',
-                                    color: msg.role === 'user' ? '#fff' : 'var(--text-primary)',
-                                    padding: '12px 16px',
-                                    borderRadius: msg.role === 'user' ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
-                                    fontSize: '13px',
-                                    lineHeight: '1.5',
-                                    boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    gap: '10px'
-                                }}>
-                                    {/* Text Content */}
-                                    {msg.text && <div style={{ whiteSpace: 'pre-wrap' }}>{msg.text}</div>}
-
-                                    {/* Chart Content */}
-                                    {(msg.type === 'chart' || msg.type === 'mixed') && msg.chart && (
-                                        <ChartRenderer 
-                                            chartType={msg.chart.chartType} 
-                                            data={msg.chart.data} 
-                                            title={msg.chart.title} 
-                                        />
-                                    )}
-                                </div>
-                            ))}
-                            {chatLoading && (
-                                <div style={{
-                                    alignSelf: 'flex-start', background: 'var(--bg-secondary)',
-                                    padding: '10px 14px', borderRadius: '16px 16px 16px 4px',
-                                    fontSize: '13px', color: 'var(--text-muted)',
-                                    display: 'flex', alignItems: 'center', gap: 8
-                                }}>
-                                    <div className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }}></div>
-                                    Analyzing...
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Input Area (Fixed at bottom of card) */}
-                        <div style={{ marginTop: 'auto' }}>
-                            {/* Suggestions */}
-                            {messages.length <= 1 && (
-                                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
-                                    {suggestedQuestions.map(q => (
-                                        <button key={q} onClick={() => { setQuestion(q); }} style={{
-                                            background: 'var(--bg-secondary)', border: '1px solid var(--border)',
-                                            borderRadius: '16px', padding: '5px 10px', fontSize: '11px',
-                                            cursor: 'pointer', color: 'var(--text-primary)', transition: 'all 0.2s'
-                                        }}>
-                                            {q}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-
-                            <div style={{ display: 'flex', gap: '8px', borderTop: '1px solid var(--border)', paddingTop: '12px' }}>
-                                <input
-                                    id="project-question-input"
-                                    className="form-input"
-                                    type="text"
-                                    placeholder="Ask something..."
-                                    value={question}
-                                    onChange={(e) => setQuestion(e.target.value)}
-                                    onKeyDown={handleKeyDown}
-                                    disabled={chatLoading}
-                                    style={{ flex: 1, height: '40px' }}
-                                />
-                                <button
-                                    id="send-question-btn"
-                                    className="btn btn-primary"
-                                    onClick={handleAsk}
-                                    disabled={chatLoading || !question.trim()}
-                                    style={{ width: '40px', height: '40px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
-                                >
-                                    ➤
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
+      <div className="page-wrapper">
+        <Navbar />
+        <div className="loading">
+          <div className="spinner" />
         </div>
+      </div>
     );
+  }
+
+  if (!project) return null;
+
+  const memberCount = project.members?.length || 0;
+
+  return (
+    <div className="page-wrapper">
+      <Navbar />
+
+      <main className="main-content">
+        <Link className="back-link" to="/dashboard">
+          <IconArrowLeft size={15} />
+          <span>Back to projects</span>
+        </Link>
+
+        <div className="page-header">
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+              <h1 className="page-title">{project.project}</h1>
+              <span className={`badge ${getStatusBadge(project.status)}`}>{project.status}</span>
+            </div>
+            <p className="page-subtitle">{project.company}</p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => navigate(`/project/${id}/allocation`)}
+          >
+            <IconSliders size={15} />
+            <span>Manage allocation</span>
+          </button>
+        </div>
+
+        <div className="detail-grid">
+          {/* Left Column: Brief & Roster */}
+          <div className="detail-sidebar">
+            <section className="panel">
+              <div className="panel-header" style={{ marginBottom: '12px' }}>
+                <h2 className="panel-title">Project details</h2>
+              </div>
+
+              <div className="spec-list">
+                <div className="spec-row">
+                  <span className="spec-key">Client</span>
+                  <span className="spec-val">{project.company}</span>
+                </div>
+                <div className="spec-row">
+                  <span className="spec-key">Team Lead</span>
+                  <span className="spec-val">{project.tl}</span>
+                </div>
+                <div className="spec-row">
+                  <span className="spec-key">Deadline</span>
+                  <span className="spec-val tabular-nums">{project.period_alloted || '—'}</span>
+                </div>
+                <div className="spec-row">
+                  <span className="spec-key">Assigned date</span>
+                  <span className="spec-val tabular-nums">{project.assigned_date || '—'}</span>
+                </div>
+              </div>
+
+              {project.prob_statement && (
+                <div className="spec-section">
+                  <div className="spec-section-title">Problem statement</div>
+                  <p className="spec-section-body">{project.prob_statement}</p>
+                </div>
+              )}
+
+              {project.requirements && (
+                <div className="spec-section">
+                  <div className="spec-section-title">Technical requirements</div>
+                  <p className="spec-section-body">{project.requirements}</p>
+                </div>
+              )}
+            </section>
+
+            <section className="panel">
+              <div className="panel-header" style={{ marginBottom: '8px' }}>
+                <h2 className="panel-title">
+                  <IconUsers size={15} />
+                  <span>Team ({memberCount})</span>
+                </h2>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => navigate(`/project/${id}/allocation`)}
+                >
+                  Edit
+                </button>
+              </div>
+
+              <div className="roster-list">
+                {project.members?.map((m, i) => (
+                  <div key={i} className="roster-item">
+                    <div className="roster-person">
+                      <span className={`member-avatar ${m.role === 'TL' ? 'is-lead' : ''}`}>
+                        {m.name?.[0]?.toUpperCase()}
+                      </span>
+                      <div>
+                        <div style={{ fontSize: '13.5px', fontWeight: 500 }}>{m.name}</div>
+                        <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                          {m.role === 'TL' ? 'Team Lead' : 'Team Member'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          {/* Right Column: RAG Analyst Workbench */}
+          <section className="panel panel-intel analyst-panel">
+            <div className="panel-header">
+              <div>
+                <div className="panel-title">
+                  <IconSpark size={16} />
+                  <span>Project Analyst</span>
+                  <span className="intel-tag">RAG Context</span>
+                </div>
+                <p className="panel-meta" style={{ marginTop: '4px' }}>
+                  Ask about delivery bottlenecks, skill coverage, or allocation recommendations.
+                </p>
+              </div>
+            </div>
+
+            <div id="chat-container" ref={chatContainerRef} className="analyst-feed">
+              {messages.map((msg, i) => (
+                <div
+                  key={i}
+                  className={`msg-bubble ${msg.role === 'user' ? 'msg-bubble-user' : 'msg-bubble-ai'}`}
+                >
+                  {msg.text && <div className="msg-text">{msg.text}</div>}
+                  {(msg.type === 'chart' || msg.type === 'mixed') && msg.chart && (
+                    <ChartRenderer
+                      chartType={msg.chart.chartType}
+                      data={msg.chart.data}
+                      title={msg.chart.title}
+                    />
+                  )}
+                </div>
+              ))}
+
+              {chatLoading && (
+                <div className="msg-bubble msg-bubble-ai" style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <div className="spinner spinner-sm" />
+                  <span style={{ color: 'var(--ink-secondary)' }}>Analyzing project data...</span>
+                </div>
+              )}
+            </div>
+
+            {messages.length <= 1 && (
+              <div className="prompt-chips">
+                {suggestedQuestions.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    className="prompt-chip"
+                    onClick={() => setQuestion(q)}
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="analyst-composer">
+              <input
+                id="project-question-input"
+                className="form-input"
+                type="text"
+                placeholder="Ask a question about this project..."
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                onKeyDown={handleKeyDown}
+                disabled={chatLoading}
+              />
+              <button
+                id="send-question-btn"
+                type="button"
+                className="btn btn-intel"
+                onClick={handleAsk}
+                disabled={chatLoading || !question.trim()}
+                aria-label="Send question"
+              >
+                <IconSend size={15} />
+                <span>Ask</span>
+              </button>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  );
 }
