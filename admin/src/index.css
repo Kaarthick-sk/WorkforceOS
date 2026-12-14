@@ -555,6 +555,203 @@ body {
   font-size: 13px;
 }
 
+/* ===== PROJECT DETAIL LAYOUT (ADMIN) ===== */
+.detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.detail-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.spec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.spec-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  font-size: 13px;
+}
+
+.spec-key {
+  color: var(--ink-muted);
+}
+
+.spec-val {
+  color: var(--ink-primary);
+  font-weight: 500;
+  text-align: right;
+}
+
+.spec-section {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.spec-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  margin-bottom: 6px;
+}
+
+.spec-section-body {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-primary);
+  max-width: 65ch;
+}
+
+.roster-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.roster-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.roster-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.roster-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.member-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--ink-primary);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.member-avatar.is-lead {
+  background: var(--accent-brand-tint);
+  border-color: var(--accent-brand-border);
+  color: var(--status-info);
+}
+
+.analyst-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 520px;
+  max-height: 640px;
+}
+
+.analyst-feed {
+  flex: 1;
+  overflow-y: auto;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.msg-bubble {
+  max-width: min(88%, 70ch);
+  padding: 12px 15px;
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
+  line-height: 1.6;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.msg-bubble-user {
+  align-self: flex-end;
+  background: var(--accent-brand);
+  color: #ffffff;
+  border-bottom-right-radius: 3px;
+}
+
+.msg-bubble-ai {
+  align-self: flex-start;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent-intel-solid);
+  border-bottom-left-radius: 3px;
+}
+
+.msg-text {
+  white-space: pre-wrap;
+}
+
+.prompt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.prompt-chip {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.prompt-chip:hover {
+  background: var(--bg-hover);
+  border-color: var(--accent-intel-border);
+  color: var(--accent-intel);
+}
+
+.analyst-composer {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  gap: 8px;
+}
+
+.chart-frame {
+  height: 230px;
+  width: 100%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+}
+
 /* ===== FORMS ===== */
 .form-row {
   display: grid;
@@ -1274,6 +1471,15 @@ body {
 
   .stats-grid {
     grid-template-columns: 1fr;
+  }
+
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .analyst-panel {
+    min-height: 440px;
+    max-height: none;
   }
 
   .panel {

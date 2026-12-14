@@ -230,7 +230,14 @@ export default function ProjectList() {
                       </select>
                     </td>
                     <td>
-                      <div style={{ display: 'flex', gap: '8px' }}>
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => navigate(`/projects/${p._id}`)}
+                        >
+                          View
+                        </button>
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
