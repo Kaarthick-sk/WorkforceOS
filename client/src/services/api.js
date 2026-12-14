@@ -6,23 +6,28 @@ const api = axios.create({ baseURL: API_URL });
 
 // Attach JWT token to every request
 api.interceptors.request.use((config) => {
-    const token = localStorage.getItem('token');
-    if (token) config.headers.Authorization = `Bearer ${token}`;
-    return config;
+  const token = localStorage.getItem('token');
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
 });
 
-// Handle 401 globally
+// Handle expired-session 401s without reloading during login/auth attempts
 api.interceptors.response.use(
-    (res) => res,
-    (err) => {
-        // Only authentication failures end the session. A 403 means the token
-        // is valid but the account lacks permission, so keep the user signed in.
-        if (err.response?.status === 401) {
-            localStorage.clear();
-            window.location.href = '/';
-        }
-        return Promise.reject(err);
+  (res) => res,
+  (err) => {
+    const status = err.response?.status;
+    const requestUrl = err.config?.url || '';
+    const isAuthAttempt = requestUrl.includes('/api/auth/');
+    const isOnLoginPage = window.location.pathname === '/';
+
+    if (status === 401 && !isAuthAttempt && !isOnLoginPage) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      window.location.href = '/';
     }
+
+    return Promise.reject(err);
+  }
 );
 
 export default api;

@@ -4,9 +4,17 @@ import Dashboard from './pages/Dashboard';
 import ProjectDetail from './pages/ProjectDetail';
 import Allocation from './pages/Allocation';
 
+function readStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem('user') || '{}');
+  } catch {
+    return {};
+  }
+}
+
 function PrivateRoute({ children }) {
   const token = localStorage.getItem('token');
-  const user = JSON.parse(localStorage.getItem('user') || '{}');
+  const user = readStoredUser();
   const isTeamLead = user.role === 'TeamLead' || user.role === 'user';
   return token && isTeamLead ? children : <Navigate to="/" replace />;
 }
