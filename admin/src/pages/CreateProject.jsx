@@ -7,8 +7,6 @@ import {
   IconCheckCircle,
   IconClose,
   IconCopy,
-  IconEye,
-  IconEyeOff,
   IconFolder,
   IconSpark,
   IconUsers,
@@ -21,7 +19,6 @@ const defaultForm = {
   requirements: '',
   deadline: '',
   tl: '',
-  tlPassword: '',
 };
 
 export default function CreateProject() {
@@ -34,7 +31,6 @@ export default function CreateProject() {
   const [selectedMembers, setSelectedMembers] = useState([]);
   const [hasRecommended, setHasRecommended] = useState(false);
   const [recommending, setRecommending] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [copiedField, setCopiedField] = useState('');
   const navigate = useNavigate();
 
@@ -82,13 +78,6 @@ export default function CreateProject() {
       setMessage({
         type: 'error',
         text: 'Fill in Client Company, Project Name, Technical Requirements, and select a Team Lead.',
-      });
-      return;
-    }
-    if (!form.tlPassword.trim() || form.tlPassword.length < 8) {
-      setMessage({
-        type: 'error',
-        text: 'Team Lead login password must be at least 8 characters.',
       });
       return;
     }
@@ -142,13 +131,6 @@ export default function CreateProject() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    if (!form.tlPassword.trim() || form.tlPassword.length < 8) {
-      const msg = 'Team Lead login password must be at least 8 characters.';
-      setAssignError(msg);
-      setMessage({ type: 'error', text: msg });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
 
     setSubmitting(true);
     try {
@@ -160,16 +142,20 @@ export default function CreateProject() {
         members: selectedMembers.map((m) => ({ name: m })),
       });
 
-      const tlUser = res.data.tlCredentials.username;
-      const tlPass = res.data.tlCredentials.password || form.tlPassword;
+      const tlUser = res.data.tlCredentials?.username || derivedUsername;
+      const tlPass = res.data.tlCredentials?.password;
+      const isTemp = Boolean(res.data.tlCredentials?.isTemporaryPassword);
 
       setMessage({
         type: 'success',
-        text: 'Project created and Team Lead credentials provisioned.',
+        text: 'Project created successfully.',
         details: {
-          title: 'Team Lead Portal Credentials',
+          title: isTemp ? 'Team Lead temporary credentials' : 'Team Lead account',
           username: tlUser,
-          password: tlPass,
+          password: tlPass || '',
+          note: isTemp
+            ? 'Share this temporary password securely. The Team Lead must change it on first login. You can also reset it later from Team Leads page.'
+            : 'Existing Team Lead account was linked to this project (password unchanged).',
         },
       });
       setForm(defaultForm);
@@ -255,14 +241,13 @@ export default function CreateProject() {
                 )}
               </div>
               <p className="form-hint" style={{ marginTop: '10px' }}>
-                Share these credentials with the assigned Team Lead to sign in on the Team Lead portal.
+                {message.details.note}
               </p>
             </div>
           )}
         </div>
       )}
 
-      {/* Step 1: Project Brief */}
       <section className="panel" style={{ marginBottom: '20px' }}>
         <div className="panel-header">
           <h2 className="panel-title">Project details</h2>
@@ -361,34 +346,9 @@ export default function CreateProject() {
                   Portal username: <code className="mono">{derivedUsername}</code>
                 </div>
               )}
-            </div>
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="proj-tl-password">
-              Team Lead login password * (minimum 8 characters)
-            </label>
-            <div className="password-row">
-              <input
-                id="proj-tl-password"
-                className="form-input"
-                type={showPassword ? 'text' : 'password'}
-                name="tlPassword"
-                placeholder="Set password for Team Lead portal access"
-                value={form.tlPassword}
-                onChange={handleChange}
-                minLength={8}
-                required
-              />
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-              >
-                {showPassword ? <IconEyeOff size={15} /> : <IconEye size={15} />}
-                <span>{showPassword ? 'Hide' : 'Show'}</span>
-              </button>
+              <div className="form-hint">
+                A temporary password will be generated. Share it with the Team Lead; they must change it on first login.
+              </div>
             </div>
           </div>
 
@@ -405,7 +365,6 @@ export default function CreateProject() {
         </form>
       </section>
 
-      {/* Step 2: Team Verification */}
       {(hasRecommended || ragMembers.length > 0 || selectedMembers.length > 0) && (
         <section className="panel panel-intel">
           <div className="panel-header">

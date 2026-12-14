@@ -3,6 +3,7 @@ const Employee = require('../models/Employee');
 const User = require('../models/User');
 const { ROLES, normalizeRole } = require('../config/roles');
 const ragClient = require('../services/ragClient');
+const crypto = require('crypto');
 const {
     isValidObjectId,
     isNonEmptyString,
@@ -11,6 +12,10 @@ const {
     escapeRegex,
     pick
 } = require('../utils/validation');
+
+function generateTempPassword() {
+    return `TL-${crypto.randomBytes(4).toString('hex')}-${crypto.randomBytes(2).toString('hex')}`;
+}
 
 const COMMITMENTS = ['full', 'partial', 'very_less'];
 const PROJECT_STATUSES = ['Active', 'On Hold', 'Completed', 'Cancelled'];
@@ -142,7 +147,7 @@ const recommendTeam = async (req, res) => {
 const createProject = async (req, res) => {
     const {
         company, project, prob_statement, requirements, deadline, period_alloted,
-        tl, tlPassword, members
+        tl, members
     } = req.body || {};
 
     if (!isNonEmptyString(company, 200) || !isNonEmptyString(project, 200) || !isNonEmptyString(tl, 150)) {
@@ -151,10 +156,6 @@ const createProject = async (req, res) => {
     if (!isOptionalString(prob_statement, 5000) || !isOptionalString(requirements, 5000) ||
         !isOptionalString(deadline, 200) || !isOptionalString(period_alloted, 200)) {
         return res.status(400).json({ message: 'Invalid project details' });
-    }
-    if (tlPassword !== undefined && tlPassword !== null && tlPassword !== '' &&
-        (!isNonEmptyString(tlPassword, 128) || tlPassword.length < 8)) {
-        return res.status(400).json({ message: 'Team lead password must be at least 8 characters' });
     }
 
     const rawMembers = members === undefined ? [] : members;
@@ -176,13 +177,10 @@ const createProject = async (req, res) => {
     }
 
     try {
-        const existingUser = await User.findOne({ username });
+        const existingUser = await User.findOne({ username }).select('+password +mustChangePassword');
         const existingRole = existingUser ? normalizeRole(existingUser.role) : null;
         if (existingUser && existingRole !== ROLES.TEAM_LEAD) {
             return res.status(409).json({ message: 'That username belongs to a different account type' });
-        }
-        if (!existingUser && !tlPassword) {
-            return res.status(400).json({ message: 'A password is required for the new team lead' });
         }
 
         const tlResult = await findUniqueEmployeeByName(tlName);
@@ -251,21 +249,24 @@ const createProject = async (req, res) => {
             await emp.save();
         }
 
+        let tempPassword = null;
         if (existingUser) {
             existingUser.project = newProject._id;
             existingUser.fullname = tlName;
             existingUser.role = ROLES.TEAM_LEAD;
-            if (tlPassword) {
-                existingUser.password = tlPassword;
-            }
+            tempPassword = generateTempPassword();
+            existingUser.password = tempPassword;
+            existingUser.mustChangePassword = true;
             await existingUser.save();
         } else {
+            tempPassword = generateTempPassword();
             const tlUser = new User({
                 username,
-                password: tlPassword,
+                password: tempPassword,
                 fullname: tlName,
                 role: ROLES.TEAM_LEAD,
-                project: newProject._id
+                project: newProject._id,
+                mustChangePassword: true
             });
             await tlUser.save();
         }
@@ -273,7 +274,11 @@ const createProject = async (req, res) => {
         return res.status(201).json({
             message: 'Project created successfully',
             project: newProject,
-            tlCredentials: { username }
+            tlCredentials: {
+                username,
+                password: tempPassword,
+                isTemporaryPassword: true
+            }
         });
     } catch (err) {
         if (err && err.code === 11000) {

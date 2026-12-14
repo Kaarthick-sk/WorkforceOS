@@ -1,12 +1,17 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
-import { BrandMark, IconAlert } from '../components/Icons';
+import { BrandMark, IconAlert, IconCheckCircle } from '../components/Icons';
 
 export default function Login() {
   const [form, setForm] = useState({ username: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [mustChange, setMustChange] = useState(false);
+  const [changeForm, setChangeForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [changeError, setChangeError] = useState('');
+  const [changeSuccess, setChangeSuccess] = useState('');
+  const [changeLoading, setChangeLoading] = useState(false);
   const navigate = useNavigate();
 
   const handleChange = (e) => {
@@ -39,6 +44,16 @@ export default function Login() {
       }
       localStorage.setItem('token', res.data.token);
       localStorage.setItem('user', JSON.stringify(res.data.user));
+
+      if (res.data.user?.mustChangePassword) {
+        setMustChange(true);
+        setChangeForm((prev) => ({ ...prev, currentPassword: form.password }));
+        setError('');
+        setChangeSuccess('');
+        setChangeError('');
+        return;
+      }
+
       navigate('/dashboard');
     } catch (err) {
       setError(
@@ -47,6 +62,48 @@ export default function Login() {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    if (changeLoading) return;
+    setChangeError('');
+    setChangeSuccess('');
+
+    if (!changeForm.currentPassword || !changeForm.newPassword) {
+      setChangeError('Enter your current and new passwords.');
+      return;
+    }
+    if (changeForm.newPassword.length < 8) {
+      setChangeError('New password must be at least 8 characters.');
+      return;
+    }
+    if (changeForm.newPassword !== changeForm.confirmPassword) {
+      setChangeError('New passwords do not match.');
+      return;
+    }
+
+    setChangeLoading(true);
+    try {
+      await api.post('/api/auth/change-password', {
+        currentPassword: changeForm.currentPassword,
+        newPassword: changeForm.newPassword
+      });
+      const raw = localStorage.getItem('user');
+      if (raw) {
+        try {
+          const u = JSON.parse(raw);
+          u.mustChangePassword = false;
+          localStorage.setItem('user', JSON.stringify(u));
+        } catch (_) { /* ignore */ }
+      }
+      setChangeSuccess('Password updated. Redirecting...');
+      setTimeout(() => navigate('/dashboard'), 900);
+    } catch (err) {
+      setChangeError(err.response?.data?.message || 'Failed to change password.');
+    } finally {
+      setChangeLoading(false);
     }
   };
 
@@ -78,58 +135,119 @@ export default function Login() {
 
       <main className="auth-form-pane">
         <div className="auth-form-box">
-          <h2 className="auth-form-title">Sign in to your workspace</h2>
-          <p className="auth-form-subtitle">Use the Team Lead credentials issued by your Project Manager.</p>
+          {!mustChange ? (
+            <>
+              <h2 className="auth-form-title">Sign in to your workspace</h2>
+              <p className="auth-form-subtitle">Use the Team Lead credentials issued by your Project Manager.</p>
 
-          {error && (
-            <div className="alert alert-error" role="alert">
-              <IconAlert size={16} />
-              <span>{error}</span>
-            </div>
+              {error && (
+                <div className="alert alert-error" role="alert">
+                  <IconAlert size={16} />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} noValidate>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="username">Username</label>
+                  <input
+                    id="username"
+                    className="form-input"
+                    type="text"
+                    name="username"
+                    placeholder="e.g. alex_morgan"
+                    value={form.username}
+                    onChange={handleChange}
+                    autoComplete="username"
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="password">Password</label>
+                  <input
+                    id="password"
+                    className="form-input"
+                    type="password"
+                    name="password"
+                    placeholder="Enter your password"
+                    value={form.password}
+                    onChange={handleChange}
+                    autoComplete="current-password"
+                  />
+                </div>
+
+                <button
+                  id="login-submit"
+                  className="btn btn-primary btn-full"
+                  type="submit"
+                  disabled={loading}
+                >
+                  {loading ? 'Signing in...' : 'Sign in'}
+                </button>
+              </form>
+
+              <p className="auth-footnote">
+                Credentials are provisioned when a Project Manager assigns you to a project.
+              </p>
+            </>
+          ) : (
+            <>
+              <h2 className="auth-form-title">Set a new password</h2>
+              <p className="auth-form-subtitle">You signed in with a temporary password. Choose a new password before continuing (at least 8 characters).</p>
+
+              {changeError && (
+                <div className="alert alert-error" role="alert">
+                  <IconAlert size={16} />
+                  <span>{changeError}</span>
+                </div>
+              )}
+              {changeSuccess && (
+                <div className="alert alert-success" role="alert">
+                  <IconCheckCircle size={16} />
+                  <span>{changeSuccess}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleChangePassword} noValidate>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="currentPassword">Current password</label>
+                  <input
+                    id="currentPassword"
+                    className="form-input"
+                    type="password"
+                    value={changeForm.currentPassword}
+                    onChange={(e) => setChangeForm((prev) => ({ ...prev, currentPassword: e.target.value }))}
+                    autoComplete="current-password"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="newPassword">New password</label>
+                  <input
+                    id="newPassword"
+                    className="form-input"
+                    type="password"
+                    value={changeForm.newPassword}
+                    onChange={(e) => setChangeForm((prev) => ({ ...prev, newPassword: e.target.value }))}
+                    autoComplete="new-password"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="confirmPassword">Confirm new password</label>
+                  <input
+                    id="confirmPassword"
+                    className="form-input"
+                    type="password"
+                    value={changeForm.confirmPassword}
+                    onChange={(e) => setChangeForm((prev) => ({ ...prev, confirmPassword: e.target.value }))}
+                    autoComplete="new-password"
+                  />
+                </div>
+                <button className="btn btn-primary btn-full" type="submit" disabled={changeLoading}>
+                  {changeLoading ? 'Updating...' : 'Update password'}
+                </button>
+              </form>
+            </>
           )}
-
-          <form onSubmit={handleSubmit} noValidate>
-            <div className="form-group">
-              <label className="form-label" htmlFor="username">Username</label>
-              <input
-                id="username"
-                className="form-input"
-                type="text"
-                name="username"
-                placeholder="e.g. alex_morgan"
-                value={form.username}
-                onChange={handleChange}
-                autoComplete="username"
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label" htmlFor="password">Password</label>
-              <input
-                id="password"
-                className="form-input"
-                type="password"
-                name="password"
-                placeholder="Enter your password"
-                value={form.password}
-                onChange={handleChange}
-                autoComplete="current-password"
-              />
-            </div>
-
-            <button
-              id="login-submit"
-              className="btn btn-primary btn-full"
-              type="submit"
-              disabled={loading}
-            >
-              {loading ? 'Signing in...' : 'Sign in'}
-            </button>
-          </form>
-
-          <p className="auth-footnote">
-            Credentials are provisioned when a Project Manager assigns you to a project.
-          </p>
         </div>
       </main>
     </div>

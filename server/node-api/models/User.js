@@ -10,7 +10,8 @@ const userSchema = new mongoose.Schema({
         enum: ['PM', 'HR', 'TeamLead'],
         default: 'TeamLead'
     },
-    project: { type: mongoose.Schema.Types.ObjectId, ref: 'Project' }
+    project: { type: mongoose.Schema.Types.ObjectId, ref: 'Project' },
+    mustChangePassword: { type: Boolean, default: false, select: false }
 }, { timestamps: true });
 
 userSchema.pre('save', async function (next) {

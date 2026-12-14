@@ -9,6 +9,7 @@ const authRoutes = require('./routes/authRoutes');
 const employeeRoutes = require('./routes/employeeRoutes');
 const projectRoutes = require('./routes/projectRoutes');
 const ragRoutes = require('./routes/ragRoutes');
+const userRoutes = require('./routes/userRoutes');
 const { syncEmployeesToRag } = require('./services/ragClient');
 
 const REQUIRED_ENV = ['MONGO_URI', 'JWT_SECRET', 'RAG_API', 'RAG_SHARED_SECRET'];
@@ -45,6 +46,7 @@ function createApp() {
     app.use('/api/employees', employeeRoutes);
     app.use('/api/projects', projectRoutes);
     app.use('/api/rag', ragRoutes);
+    app.use('/api/users', userRoutes);
 
     app.get('/health', (req, res) => res.json({ status: 'Node API running' }));
 

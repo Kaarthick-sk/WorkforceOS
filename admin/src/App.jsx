@@ -4,6 +4,7 @@ import AdminDashboard from './pages/AdminDashboard';
 import EmployeeManagement from './pages/EmployeeManagement';
 import CreateProject from './pages/CreateProject';
 import ProjectList from './pages/ProjectList';
+import TeamLeadManagement from './pages/TeamLeadManagement';
 
 function readStoredAdminUser() {
   try {
@@ -40,6 +41,10 @@ export default function App() {
         <Route
           path="/employees"
           element={<AdminRoute><EmployeeManagement /></AdminRoute>}
+        />
+        <Route
+          path="/team-leads"
+          element={<AdminRoute><TeamLeadManagement /></AdminRoute>}
         />
         <Route
           path="/projects"

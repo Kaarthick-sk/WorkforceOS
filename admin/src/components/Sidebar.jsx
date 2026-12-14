@@ -12,6 +12,7 @@ import {
 const allNavItems = [
   { to: '/dashboard', icon: IconGrid, label: 'Dashboard', roles: ['PM'] },
   { to: '/employees', icon: IconUsers, label: 'Employees', roles: ['PM', 'HR'] },
+  { to: '/team-leads', icon: IconUsers, label: 'Team Leads', roles: ['PM', 'HR'] },
   { to: '/projects', icon: IconFolder, label: 'Projects', roles: ['PM'] },
   { to: '/create-project', icon: IconPlusSquare, label: 'New Project', roles: ['PM'] },
 ];
