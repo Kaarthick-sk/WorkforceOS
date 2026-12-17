@@ -193,9 +193,8 @@ const createProject = async (req, res) => {
         }
         const tlEmployee = tlResult.employee;
 
-        if (tlEmployee.active_projects.some(p => p.role === 'TL')) {
-            return res.status(400).json({ message: `${tlName} is already a TL in another active project.` });
-        }
+        // A TL can lead multiple projects. Existing project links are appended
+        // below instead of blocking the assignment.
 
         // Deduplicate, remove the TL from the member list, and verify every
         // member exists before writing anything.

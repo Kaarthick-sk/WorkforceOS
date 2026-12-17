@@ -4,7 +4,7 @@ import api from '../services/api';
 import { BrandMark, IconAlert } from '../components/Icons';
 
 export default function AdminLogin() {
-  const [form, setForm] = useState({ username: '', password: '' });
+  const [form, setForm] = useState({ role: 'PM', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -18,16 +18,16 @@ export default function AdminLogin() {
     e.preventDefault();
     if (loading) return;
 
-    if (!form.username.trim() || !form.password) {
-      setError('Enter both username and password.');
+    if (!form.password) {
+      setError('Select a role and enter its password.');
       return;
     }
 
     setError('');
     setLoading(true);
     try {
-      const res = await api.post('/api/auth/login', {
-        username: form.username.trim(),
+      const res = await api.post('/api/auth/admin-login', {
+        role: form.role,
         password: form.password,
       });
       const data = res.data;
@@ -39,7 +39,10 @@ export default function AdminLogin() {
         return;
       }
       localStorage.setItem('adminToken', data.token);
-      localStorage.setItem('adminUser', JSON.stringify(data.user));
+      localStorage.setItem('adminUser', JSON.stringify({
+        ...data.user,
+        fullName: data.user?.fullname,
+      }));
       if (role === 'HR') {
         navigate('/employees');
       } else {
@@ -84,7 +87,7 @@ export default function AdminLogin() {
       <main className="auth-form-pane">
         <div className="auth-form-box">
           <h2 className="auth-form-title">Sign in to Admin Console</h2>
-          <p className="auth-form-subtitle">Enter your Project Manager or HR credentials to continue.</p>
+          <p className="auth-form-subtitle">Select your role and enter the password configured for it.</p>
 
           {error && (
             <div className="alert alert-error" role="alert">
@@ -95,17 +98,18 @@ export default function AdminLogin() {
 
           <form onSubmit={handleSubmit} noValidate>
             <div className="form-group">
-              <label className="form-label" htmlFor="admin-username">Username</label>
-              <input
-                id="admin-username"
+              <label className="form-label" htmlFor="admin-role">Role</label>
+              <select
+                id="admin-role"
                 className="form-input"
-                type="text"
-                name="username"
-                placeholder="Enter your username"
-                value={form.username}
+                name="role"
+                value={form.role}
                 onChange={handleChange}
-                autoComplete="username"
-              />
+                autoComplete="off"
+              >
+                <option value="PM">Project Manager (PM)</option>
+                <option value="HR">Human Resources (HR)</option>
+              </select>
             </div>
 
             <div className="form-group">

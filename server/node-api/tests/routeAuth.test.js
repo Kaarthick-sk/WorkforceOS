@@ -26,11 +26,13 @@ Module._load = function (request, parent, isMain) {
     }
 
     if (/\/middleware\/authMiddleware$/.test(request)) {
-        return {
-            verifyToken: tag('verifyToken'),
-            authorizeRoles: (...roles) => tag(`roles:${roles.join('+')}`),
-            authorizeSelfOrRoles: (param, roles) => tag(`self:${param}:${roles.join('+')}`)
-        };
+        // authRoutes imports the middleware as a default export, while other
+        // routes import named exports. Support both shapes.
+        const verifyToken = tag('verifyToken');
+        verifyToken.verifyToken = verifyToken;
+        verifyToken.authorizeRoles = (...roles) => tag(`roles:${roles.join('+')}`);
+        verifyToken.authorizeSelfOrRoles = (param, roles) => tag(`self:${param}:${roles.join('+')}`);
+        return verifyToken;
     }
 
     if (/\/middleware\/projectAccess$/.test(request)) {
@@ -48,6 +50,7 @@ Module._load = function (request, parent, isMain) {
     return originalLoad.apply(this, arguments);
 };
 
+const authRoutes = require('../routes/authRoutes');
 const employeeRoutes = require('../routes/employeeRoutes');
 const projectRoutes = require('../routes/projectRoutes');
 const ragRoutes = require('../routes/ragRoutes');
@@ -71,6 +74,11 @@ function assertProtected(router) {
         );
     }
 }
+
+test('admin login is public while password change requires authentication', () => {
+    assert.deepEqual(tags(authRoutes, 'post', '/admin-login'), []);
+    assert.deepEqual(tags(authRoutes, 'post', '/change-password'), ['verifyToken']);
+});
 
 test('every employee, project, and RAG route requires authentication', () => {
     assertProtected(employeeRoutes);

@@ -29,7 +29,7 @@ Module._load = function (request, parent, isMain) {
     return originalLoad.apply(this, arguments);
 };
 
-const { login } = require('../controllers/authController');
+const { login, adminLogin } = require('../controllers/authController');
 
 function mockResponse() {
     return {
@@ -67,6 +67,10 @@ function makeUser(overrides = {}) {
 test.beforeEach(() => {
     state.user = null;
     state.signed = [];
+    // Windows process.env keys are case-insensitive; do not delete lowercase
+    // aliases here or it would also remove the uppercase values.
+    process.env.PM_PASS = 'pm-env-password';
+    process.env.HR_PASS = 'hr-env-password';
 });
 
 test('the old hardcoded admin/admin login no longer works', async () => {
@@ -118,6 +122,52 @@ test('missing credentials are rejected with 400', async () => {
     const res = mockResponse();
     await login({ body: { username: '', password: '' } }, res);
     assert.equal(res.statusCode, 400);
+    assert.equal(state.signed.length, 0);
+});
+
+test('admin login uses the PM password from the environment', async () => {
+    const res = mockResponse();
+    await adminLogin({ body: { role: 'PM', password: 'pm-env-password' } }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.user.role, 'PM');
+    assert.equal(res.body.user.username, 'pm');
+    assert.equal(state.signed.length, 1);
+    assert.equal(state.signed[0].payload.role, 'PM');
+    assert.equal(state.signed[0].payload.admin, true);
+});
+
+test('admin login uses the HR password from the environment', async () => {
+    const res = mockResponse();
+    await adminLogin({ body: { role: 'hr', password: 'hr-env-password' } }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.user.role, 'HR');
+    assert.equal(state.signed[0].payload.role, 'HR');
+    assert.equal(state.signed[0].payload.admin, true);
+});
+
+test('admin login rejects a wrong password and a non-admin role', async () => {
+    const wrong = mockResponse();
+    await adminLogin({ body: { role: 'HR', password: 'nope' } }, wrong);
+    assert.equal(wrong.statusCode, 401);
+    assert.equal(state.signed.length, 0);
+
+    const lead = mockResponse();
+    await adminLogin({ body: { role: 'TeamLead', password: 'hr-env-password' } }, lead);
+    assert.equal(lead.statusCode, 403);
+    assert.equal(state.signed.length, 0);
+});
+
+test('admin login rejects missing credentials and unset passwords', async () => {
+    const missing = mockResponse();
+    await adminLogin({ body: { role: 'PM', password: '' } }, missing);
+    assert.equal(missing.statusCode, 400);
+
+    delete process.env.PM_PASS;
+    const unset = mockResponse();
+    await adminLogin({ body: { role: 'PM', password: 'pm-env-password' } }, unset);
+    assert.equal(unset.statusCode, 401);
     assert.equal(state.signed.length, 0);
 });
 

@@ -1,10 +1,18 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
-const { normalizeRole } = require('../config/roles');
+const { ROLES, normalizeRole } = require('../config/roles');
 const { isNonEmptyString } = require('../utils/validation');
 
 const INVALID_CREDENTIALS = { message: 'Invalid credentials' };
+
+// Admin console roles are provisioned from environment passwords only. These
+// identities do not need User records; the signed token carries the role.
+const ADMIN_IDENTITIES = {
+    [ROLES.PM]: { id: 'env-admin-pm', username: 'pm', fullname: 'Project Manager' },
+    [ROLES.HR]: { id: 'env-admin-hr', username: 'hr', fullname: 'HR Manager' }
+};
 
 // POST /api/auth/login
 const login = async (req, res) => {
@@ -59,8 +67,65 @@ const login = async (req, res) => {
     }
 };
 
+function adminPasswordFor(role) {
+    // Uppercase is canonical; lowercase aliases are accepted for convenience.
+    const upper = process.env[`${role}_PASS`];
+    const lower = process.env[`${role.toLowerCase()}_pass`];
+    if (typeof upper === 'string' && upper) return upper;
+    if (typeof lower === 'string' && lower) return lower;
+    return '';
+}
+
+function passwordsMatch(entered, expected) {
+    const enteredHash = crypto.createHash('sha256').update(String(entered)).digest();
+    const expectedHash = crypto.createHash('sha256').update(String(expected)).digest();
+    return crypto.timingSafeEqual(enteredHash, expectedHash);
+}
+
+// POST /api/auth/admin-login
+// The admin console presents a PM/HR dropdown instead of a username field.
+// Passwords come only from PM_PASS / HR_PASS (or pm_pass / hr_pass).
+const adminLogin = async (req, res) => {
+    const { role: requestedRole, password } = req.body || {};
+
+    if (!isNonEmptyString(requestedRole, 20) || !isNonEmptyString(password, 200)) {
+        return res.status(400).json({ message: 'Role and password are required' });
+    }
+
+    const role = normalizeRole(requestedRole);
+    if (!ADMIN_IDENTITIES[role]) {
+        return res.status(403).json({ message: 'Invalid admin role' });
+    }
+
+    const expected = adminPasswordFor(role);
+    if (!expected || !passwordsMatch(password, expected)) {
+        return res.status(401).json(INVALID_CREDENTIALS);
+    }
+
+    const identity = ADMIN_IDENTITIES[role];
+    const token = jwt.sign(
+        { id: identity.id, username: identity.username, fullname: identity.fullname, role, admin: true },
+        process.env.JWT_SECRET,
+        { expiresIn: '8h', algorithm: 'HS256' }
+    );
+
+    return res.json({
+        token,
+        user: {
+            id: identity.id,
+            username: identity.username,
+            fullname: identity.fullname,
+            role
+        }
+    });
+};
+
 // POST /api/auth/change-password
 const changePassword = async (req, res) => {
+    if (req.user?.admin) {
+        return res.status(400).json({ message: 'Admin passwords are managed in the server environment' });
+    }
+
     const { currentPassword, newPassword } = req.body || {};
 
     if (!isNonEmptyString(currentPassword, 200) || !isNonEmptyString(newPassword, 200)) {
@@ -88,4 +153,4 @@ const changePassword = async (req, res) => {
     }
 };
 
-module.exports = { login, changePassword };
+module.exports = { login, adminLogin, changePassword };
