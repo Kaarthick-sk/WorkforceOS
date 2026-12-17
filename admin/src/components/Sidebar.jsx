@@ -4,7 +4,7 @@ import {
   IconClose,
   IconFolder,
   IconGrid,
-  IconLogOut,
+  IconLogout,
   IconPlusSquare,
   IconUsers,
 } from './Icons';
@@ -108,7 +108,7 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
             className="btn-rail-logout"
             onClick={handleLogout}
           >
-            <IconLogOut size={15} />
+            <IconLogout size={15} />
             <span>Sign out</span>
           </button>
         </div>

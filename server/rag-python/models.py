@@ -22,6 +22,11 @@ class AnalyzeRequest(BaseModel):
     members: Optional[List[str]] = []
     question: Optional[str] = ""
     projects: Optional[List[dict]] = []
+    status: Optional[str] = ""
+    member_details: Optional[List[dict]] = []
+    deadline: Optional[str] = ""
+    assigned_date: Optional[str] = ""
+    created_at: Optional[str] = ""
 
 
 class ProjectSummaryRequest(BaseModel):

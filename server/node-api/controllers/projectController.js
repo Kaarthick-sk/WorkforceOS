@@ -3,6 +3,7 @@ const Employee = require('../models/Employee');
 const User = require('../models/User');
 const { ROLES, normalizeRole } = require('../config/roles');
 const ragClient = require('../services/ragClient');
+const { buildProjectTeamMembers } = require('../services/projectTeam');
 const crypto = require('crypto');
 const {
     isValidObjectId,
@@ -70,11 +71,18 @@ const getProjects = async (req, res) => {
 
 // GET /api/projects/:id
 const getProjectById = async (req, res) => {
-    if (req.project) return res.json(req.project);
     try {
-        const project = await Project.findById(req.params.id);
+        const project = req.project || await Project.findById(req.params.id);
         if (!project) return res.status(404).json({ message: 'Project not found' });
-        return res.json(project);
+
+        const base = typeof project.toObject === 'function' ? project.toObject() : { ...project };
+        try {
+            base.teamMembers = await buildProjectTeamMembers(project);
+        } catch (err) {
+            console.error('Failed to load assigned employees for project:', err.message);
+            base.teamMembers = [];
+        }
+        return res.json(base);
     } catch (err) {
         console.error('Failed to load project:', err.message);
         return res.status(500).json({ message: 'Server error' });

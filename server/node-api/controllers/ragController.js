@@ -1,5 +1,6 @@
 const Project = require('../models/Project');
 const ragClient = require('../services/ragClient');
+const { buildProjectTeamMembers } = require('../services/projectTeam');
 const { ROLES } = require('../config/roles');
 const { isOptionalString } = require('../utils/validation');
 
@@ -15,6 +16,28 @@ function bodyMemberNames(members) {
         .map(name => name.trim());
 }
 
+function bodyMemberDetails(members) {
+    if (!Array.isArray(members) || members.length > 100) return [];
+    return members
+        .map((m) => {
+            const raw = typeof m === 'string' ? { name: m } : (m || {});
+            if (typeof raw.name !== 'string' || !raw.name.trim()) return null;
+            return {
+                name: raw.name.trim(),
+                role: typeof raw.role === 'string' ? raw.role : '',
+                commitment: typeof raw.commitment === 'string' ? raw.commitment : '',
+                priority: raw.priority === undefined ? null : raw.priority
+            };
+        })
+        .filter(Boolean);
+}
+
+function formatStoredDate(value) {
+    if (!value) return '';
+    if (value instanceof Date) return value.toISOString();
+    return typeof value === 'string' ? value : '';
+}
+
 function validateBodyProjectFields(body) {
     return isOptionalString(body.project_name, 200) &&
         isOptionalString(body.company, 200) &&
@@ -26,6 +49,10 @@ function validateBodyProjectFields(body) {
 // Scope chart/analysis data to the Team Lead's own projects. PMs retain the
 // existing all-project view.
 async function getScopedProjects(req) {
+    // When a specific project is in scope, never let chart data pull in other projects.
+    if (req.project) {
+        return [req.project];
+    }
     if (req.user.role === ROLES.PM) {
         return Project.find();
     }
@@ -69,12 +96,20 @@ const analyzeProject = async (req, res) => {
         // For Team Leads, project content is always taken from the database,
         // never from the request body. PMs may use the legacy body-only path.
         const source = project || body;
+        const memberDetails = project
+            ? await buildProjectTeamMembers(project)
+            : bodyMemberDetails(body.members);
         const payload = {
             project_name: source.project_name || source.project || '',
             company: source.company || '',
             prob_statement: source.prob_statement || '',
             requirements: source.requirements || '',
             members: project ? memberNames(project) : bodyMemberNames(body.members),
+            member_details: memberDetails,
+            status: source.status || '',
+            deadline: source.period_alloted || '',
+            assigned_date: source.assigned_date || '',
+            created_at: formatStoredDate(source.createdAt),
             question: question || 'What is the overview of this project?'
         };
 

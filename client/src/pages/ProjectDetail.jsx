@@ -15,11 +15,46 @@ function getStatusBadge(status) {
   return map[status] || 'badge-info';
 }
 
+function formatDate(value) {
+  if (!value) return '—';
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function commitmentLabel(c) {
+  if (c === 'full') return 'Full-time';
+  if (c === 'partial') return 'Partial';
+  if (c === 'very_less') return 'Very low';
+  return c || '—';
+}
+
+function getTeamMembers(project) {
+  const source = Array.isArray(project?.teamMembers) && project.teamMembers.length > 0
+    ? project.teamMembers
+    : project?.members || [];
+  return source
+    .map((m) => {
+      const raw = typeof m === 'string' ? { name: m } : (m || {});
+      if (!raw.name) return null;
+      return {
+        name: raw.name,
+        role: raw.role || 'member',
+        designation: raw.designation || '',
+        commitment: raw.commitment || '',
+        priority: raw.priority == null ? null : raw.priority,
+      };
+    })
+    .filter(Boolean);
+}
+
 export default function ProjectDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [project, setProject] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [messages, setMessages] = useState([]);
   const [question, setQuestion] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
@@ -37,17 +72,20 @@ export default function ProjectDetail() {
 
   const fetchProject = async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const res = await api.get(`/api/projects/${id}`);
       setProject(res.data);
       setMessages([
         {
           role: 'ai',
-          text: `Ready to analyze ${res.data.project}. Ask about delivery risks, team composition, workload distribution, or recommended adjustments.`,
+          text: `Ready to analyze “${res.data.project}”. Ask who is assigned, responsibilities, current status, risks, or a summary of available project information. Answers are scoped to this project only.`,
         },
       ]);
-    } catch {
-      navigate('/dashboard');
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Unable to load this project. Please return to the dashboard and try again.';
+      setLoadError(msg);
+      setProject(null);
     } finally {
       setLoading(false);
     }
@@ -56,6 +94,7 @@ export default function ProjectDetail() {
   const handleAsk = async () => {
     if (!question.trim() || !project) return;
     const userQ = question.trim();
+    const teamMembers = getTeamMembers(project);
     setMessages((prev) => [...prev, { role: 'user', text: userQ }]);
     setQuestion('');
     setChatLoading(true);
@@ -66,7 +105,12 @@ export default function ProjectDetail() {
         company: project.company,
         prob_statement: project.prob_statement,
         requirements: project.requirements,
-        members: (project.members || []).map((m) => (typeof m === 'string' ? m : m.name)),
+        members: teamMembers.map((m) => m.name),
+        member_details: teamMembers,
+        status: project.status,
+        deadline: project.period_alloted,
+        assigned_date: project.assigned_date,
+        created_at: project.createdAt,
         question: userQ,
       });
 
@@ -87,7 +131,7 @@ export default function ProjectDetail() {
     } catch {
       setMessages((prev) => [
         ...prev,
-        { role: 'ai', text: 'The AI analyst service is temporarily unavailable. Try again shortly.' },
+        { role: 'ai', text: 'The AI analyst service is temporarily unavailable. Verify the RAG service is running and try again.' },
       ]);
     } finally {
       setChatLoading(false);
@@ -102,9 +146,12 @@ export default function ProjectDetail() {
   };
 
   const suggestedQuestions = [
-    'What are the main delivery risks?',
-    'How is the team performing?',
-    'What allocation changes do you recommend?',
+    'Who is working on this project?',
+    'What are the responsibilities of each employee?',
+    'What is the current project status?',
+    'What are the identified project risks?',
+    'Summarize the available project information.',
+    'Which areas need attention?',
   ];
 
   if (loading) {
@@ -118,9 +165,33 @@ export default function ProjectDetail() {
     );
   }
 
+  if (loadError) {
+    return (
+      <div className="page-wrapper">
+        <Navbar />
+        <main className="main-content">
+          <Link className="back-link" to="/dashboard">
+            <IconArrowLeft size={15} />
+            <span>Back to projects</span>
+          </Link>
+          <div className="page-header">
+            <div>
+              <h1 className="page-title">Project details</h1>
+              <p className="page-subtitle">Unable to load this project.</p>
+            </div>
+          </div>
+          <div className="alert alert-error" role="status">
+            {loadError}
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   if (!project) return null;
 
-  const memberCount = project.members?.length || 0;
+  const teamMembers = getTeamMembers(project);
+  const memberCount = teamMembers.length;
 
   return (
     <div className="page-wrapper">
@@ -151,7 +222,6 @@ export default function ProjectDetail() {
         </div>
 
         <div className="detail-grid">
-          {/* Left Column: Brief & Roster */}
           <div className="detail-sidebar">
             <section className="panel">
               <div className="panel-header" style={{ marginBottom: '12px' }}>
@@ -161,32 +231,46 @@ export default function ProjectDetail() {
               <div className="spec-list">
                 <div className="spec-row">
                   <span className="spec-key">Client</span>
-                  <span className="spec-val">{project.company}</span>
+                  <span className="spec-val">{project.company || '—'}</span>
                 </div>
                 <div className="spec-row">
                   <span className="spec-key">Team Lead</span>
-                  <span className="spec-val">{project.tl}</span>
+                  <span className="spec-val">{project.tl || '—'}</span>
                 </div>
                 <div className="spec-row">
-                  <span className="spec-key">Deadline</span>
-                  <span className="spec-val tabular-nums">{project.period_alloted || '—'}</span>
+                  <span className="spec-key">Status</span>
+                  <span className="spec-val">{project.status || '—'}</span>
+                </div>
+                <div className="spec-row">
+                  <span className="spec-key">Created</span>
+                  <span className="spec-val tabular-nums">{formatDate(project.createdAt)}</span>
                 </div>
                 <div className="spec-row">
                   <span className="spec-key">Assigned date</span>
                   <span className="spec-val tabular-nums">{project.assigned_date || '—'}</span>
                 </div>
+                <div className="spec-row">
+                  <span className="spec-key">Deadline / period</span>
+                  <span className="spec-val tabular-nums">{project.period_alloted || '—'}</span>
+                </div>
+                {project.completion_date ? (
+                  <div className="spec-row">
+                    <span className="spec-key">Completion date</span>
+                    <span className="spec-val tabular-nums">{project.completion_date}</span>
+                  </div>
+                ) : null}
               </div>
 
               {project.prob_statement && (
                 <div className="spec-section">
-                  <div className="spec-section-title">Problem statement</div>
+                  <div className="spec-section-title">Project description</div>
                   <p className="spec-section-body">{project.prob_statement}</p>
                 </div>
               )}
 
               {project.requirements && (
                 <div className="spec-section">
-                  <div className="spec-section-title">Technical requirements</div>
+                  <div className="spec-section-title">Requirements</div>
                   <p className="spec-section-body">{project.requirements}</p>
                 </div>
               )}
@@ -196,7 +280,7 @@ export default function ProjectDetail() {
               <div className="panel-header" style={{ marginBottom: '8px' }}>
                 <h2 className="panel-title">
                   <IconUsers size={15} />
-                  <span>Team ({memberCount})</span>
+                  <span>Team members ({memberCount})</span>
                 </h2>
                 <button
                   type="button"
@@ -207,37 +291,53 @@ export default function ProjectDetail() {
                 </button>
               </div>
 
-              <div className="roster-list">
-                {project.members?.map((m, i) => (
-                  <div key={i} className="roster-item">
-                    <div className="roster-person">
-                      <span className={`member-avatar ${m.role === 'TL' ? 'is-lead' : ''}`}>
-                        {m.name?.[0]?.toUpperCase()}
-                      </span>
-                      <div>
-                        <div style={{ fontSize: '13.5px', fontWeight: 500 }}>{m.name}</div>
-                        <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                          {m.role === 'TL' ? 'Team Lead' : 'Team Member'}
+              {memberCount === 0 ? (
+                <div className="empty-state" style={{ padding: '20px 16px' }}>
+                  <p>No team members assigned to this project.</p>
+                </div>
+              ) : (
+                <div className="roster-list">
+                  {teamMembers.map((member, i) => {
+                    const roleLabel = member.role === 'TL' ? 'Team Lead' : 'Team Member';
+                    return (
+                      <div key={`${member.name}-${i}`} className="roster-item">
+                        <div className="roster-person">
+                          <span className={`member-avatar ${member.role === 'TL' ? 'is-lead' : ''}`}>
+                            {(member.name || '?').slice(0, 1).toUpperCase()}
+                          </span>
+                          <div>
+                            <div style={{ fontSize: '13.5px', fontWeight: 500 }}>{member.name}</div>
+                            <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                              {roleLabel}
+                              {member.designation ? ` · ${member.designation}` : ''}
+                            </div>
+                            {(member.commitment || member.priority != null) && (
+                              <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
+                                {member.commitment ? `Commitment: ${commitmentLabel(member.commitment)}` : ''}
+                                {member.commitment && member.priority != null ? ' · ' : ''}
+                                {member.priority != null ? `Priority: ${member.priority}` : ''}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           </div>
 
-          {/* Right Column: RAG Analyst Workbench */}
           <section className="panel panel-intel analyst-panel">
             <div className="panel-header">
               <div>
                 <div className="panel-title">
                   <IconSpark size={16} />
-                  <span>Project Analyst</span>
-                  <span className="intel-tag">RAG Context</span>
+                  <span>Project AI Assistant</span>
+                  <span className="intel-tag">Project-scoped</span>
                 </div>
                 <p className="panel-meta" style={{ marginTop: '4px' }}>
-                  Ask about delivery bottlenecks, skill coverage, or allocation recommendations.
+                  Answers use only this project’s saved details and assigned team context. Access is limited to users assigned to this project.
                 </p>
               </div>
             </div>
@@ -248,7 +348,7 @@ export default function ProjectDetail() {
                   key={i}
                   className={`msg-bubble ${msg.role === 'user' ? 'msg-bubble-user' : 'msg-bubble-ai'}`}
                 >
-                  {msg.text && <div className="msg-text">{msg.text}</div>}
+                  {msg.text && <div className="msg-text" style={{ whiteSpace: 'pre-wrap' }}>{msg.text}</div>}
                   {(msg.type === 'chart' || msg.type === 'mixed') && msg.chart && (
                     <ChartRenderer
                       chartType={msg.chart.chartType}
@@ -260,9 +360,9 @@ export default function ProjectDetail() {
               ))}
 
               {chatLoading && (
-                <div className="msg-bubble msg-bubble-ai" style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <div className="msg-bubble msg-bubble-ai" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <div className="spinner spinner-sm" />
-                  <span style={{ color: 'var(--ink-secondary)' }}>Analyzing project data...</span>
+                  <span style={{ color: 'var(--ink-secondary)' }}>Analyzing this project…</span>
                 </div>
               )}
             </div>
@@ -287,7 +387,7 @@ export default function ProjectDetail() {
                 id="project-question-input"
                 className="form-input"
                 type="text"
-                placeholder="Ask a question about this project..."
+                placeholder="Ask about this project (scoped to this project only)…"
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 onKeyDown={handleKeyDown}

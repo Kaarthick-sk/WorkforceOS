@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import AdminLayout from '../components/AdminLayout';
 import api from '../services/api';
 import {
@@ -35,9 +35,27 @@ function commitmentLabel(c) {
   return c || '—';
 }
 
+function getTeamMembers(project) {
+  const source = Array.isArray(project?.teamMembers) && project.teamMembers.length > 0
+    ? project.teamMembers
+    : project?.members || [];
+  return source
+    .map((m) => {
+      const raw = typeof m === 'string' ? { name: m } : (m || {});
+      if (!raw.name) return null;
+      return {
+        name: raw.name,
+        role: raw.role || 'member',
+        designation: raw.designation || '',
+        commitment: raw.commitment || '',
+        priority: raw.priority == null ? null : raw.priority,
+      };
+    })
+    .filter(Boolean);
+}
+
 export default function AdminProjectDetail() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const [project, setProject] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -58,7 +76,7 @@ export default function AdminProjectDetail() {
         setMessages([
           {
             role: 'ai',
-            text: `Ready to analyze ${res.data.project}. Ask about delivery risks, team composition, responsibilities, status, or recommended adjustments.`,
+            text: `Ready to analyze “${res.data.project}”. Ask who is assigned, responsibilities (from assignment data), status, risks, or a summary. Answers are scoped to this project only.`,
           },
         ]);
       } catch (err) {
@@ -85,6 +103,7 @@ export default function AdminProjectDetail() {
   const handleAsk = async () => {
     if (!question.trim() || !project) return;
     const userQ = question.trim();
+    const teamMembers = getTeamMembers(project);
     setMessages((prev) => [...prev, { role: 'user', text: userQ }]);
     setQuestion('');
     setChatLoading(true);
@@ -95,7 +114,12 @@ export default function AdminProjectDetail() {
         company: project.company,
         prob_statement: project.prob_statement,
         requirements: project.requirements,
-        members: (project.members || []).map((m) => (typeof m === 'string' ? m : m.name)),
+        members: teamMembers.map((m) => m.name),
+        member_details: teamMembers,
+        status: project.status,
+        deadline: project.period_alloted,
+        assigned_date: project.assigned_date,
+        created_at: project.createdAt,
         question: userQ,
       });
       const data = res.data;
@@ -137,6 +161,7 @@ export default function AdminProjectDetail() {
     'What is the current project status?',
     'What are the identified project risks?',
     'Summarize the available project information.',
+    'Which areas need attention?',
   ];
 
   if (loading) {
@@ -174,7 +199,8 @@ export default function AdminProjectDetail() {
 
   if (!project) return null;
 
-  const memberCount = project.members?.length || 0;
+  const teamMembers = getTeamMembers(project);
+  const memberCount = teamMembers.length;
 
   return (
     <AdminLayout
@@ -268,24 +294,27 @@ export default function AdminProjectDetail() {
               </div>
             ) : (
               <div className="roster-list">
-                {project.members.map((m, i) => {
-                  const name = typeof m === 'string' ? m : m.name;
-                  const role = typeof m === 'string' ? 'member' : (m.role || 'member');
-                  const commitment = typeof m === 'string' ? null : m.commitment;
-                  const priority = typeof m === 'string' ? null : m.priority;
+                {teamMembers.map((member, i) => {
+                  const roleLabel = member.role === 'TL' ? 'Team Lead' : 'Team Member';
                   return (
-                    <div key={`${name}-${i}`} className="roster-item">
+                    <div key={`${member.name}-${i}`} className="roster-item">
                       <div className="roster-person">
-                        <span className={`member-avatar ${role === 'TL' ? 'is-lead' : ''}`}>
-                          {(name || '?').slice(0, 1).toUpperCase()}
+                        <span className={`member-avatar ${member.role === 'TL' ? 'is-lead' : ''}`}>
+                          {(member.name || '?').slice(0, 1).toUpperCase()}
                         </span>
                         <div>
-                          <div style={{ fontSize: '13.5px', fontWeight: 500 }}>{name || '—'}</div>
+                          <div style={{ fontSize: '13.5px', fontWeight: 500 }}>{member.name}</div>
                           <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                            {role === 'TL' ? 'Team Lead' : 'Team Member'}
-                            {commitment ? ` · ${commitmentLabel(commitment)}` : ''}
-                            {priority != null ? ` · Priority ${priority}` : ''}
+                            {roleLabel}
+                            {member.designation ? ` · ${member.designation}` : ''}
                           </div>
+                          {(member.commitment || member.priority != null) && (
+                            <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
+                              {member.commitment ? `Commitment: ${commitmentLabel(member.commitment)}` : ''}
+                              {member.commitment && member.priority != null ? ' · ' : ''}
+                              {member.priority != null ? `Priority: ${member.priority}` : ''}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -305,7 +334,7 @@ export default function AdminProjectDetail() {
                 <span className="intel-tag">RAG</span>
               </div>
               <p className="panel-meta" style={{ marginTop: 4 }}>
-                Answers are scoped to this project. The assistant uses saved project details and assigned team data.
+                Project-scoped assistant (RAG). Uses saved project details and assigned team members only for this project.
               </p>
             </div>
           </div>
@@ -317,13 +346,6 @@ export default function AdminProjectDetail() {
                 className={`msg-bubble ${msg.role === 'user' ? 'msg-bubble-user' : 'msg-bubble-ai'}`}
               >
                 {msg.text && <div className="msg-text" style={{ whiteSpace: 'pre-wrap' }}>{msg.text}</div>}
-                {(msg.type === 'chart' || msg.type === 'mixed') && msg.chart && (
-                  <ChartRenderer
-                    chartType={msg.chart.chartType}
-                    data={msg.chart.data}
-                    title={msg.chart.title}
-                  />
-                )}
               </div>
             ))}
             {chatLoading && (

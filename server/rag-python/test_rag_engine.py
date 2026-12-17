@@ -39,5 +39,46 @@ class RagEngineChartTests(unittest.TestCase):
                 self.assertEqual(result["chart"]["type"], "chart")
 
 
+class RagEngineScopeTests(unittest.TestCase):
+    def test_project_answers_use_only_the_supplied_project_context(self):
+        member_details = [
+            {
+                "name": "Alice",
+                "designation": "Lead Developer",
+                "role": "TL",
+                "commitment": "full",
+                "priority": 10,
+            }
+        ]
+
+        with patch("rag_engine.search_employees", return_value=[]):
+            team = analyze_project_rag(
+                project_name="Scoped Project",
+                company="Real Client",
+                prob_statement="Saved problem",
+                requirements="React, Node.js",
+                members=["Alice"],
+                question="Who is working on this project?",
+                member_details=member_details,
+                status="On Hold",
+                deadline="6 weeks",
+            )
+            responsibilities = analyze_project_rag(
+                project_name="Scoped Project",
+                company="Real Client",
+                prob_statement="Saved problem",
+                requirements="React, Node.js",
+                members=["Alice"],
+                question="What are the responsibilities of each employee?",
+                member_details=member_details,
+            )
+
+        self.assertIn("Alice", team["response"])
+        self.assertIn("Lead Developer", team["response"])
+        self.assertNotIn("Bob", team["response"])
+        self.assertIn("Lead Developer", responsibilities["response"])
+        self.assertIn("commitment: full", responsibilities["response"])
+
+
 if __name__ == "__main__":
     unittest.main()

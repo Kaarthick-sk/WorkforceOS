@@ -6,7 +6,8 @@ const PROJECT_ID = '507f1f77bcf86cd799439011';
 
 const state = {
     project: null,
-    employee: null
+    employee: null,
+    employees: []
 };
 
 const originalLoad = Module._load;
@@ -17,7 +18,7 @@ Module._load = function (request, parent, isMain) {
     if (request.endsWith('models/Employee')) {
         return {
             findOne: async () => state.employee,
-            find: async () => [],
+            find: async () => state.employees,
             findById: async () => null
         };
     }
@@ -40,7 +41,7 @@ Module._load = function (request, parent, isMain) {
     return originalLoad.apply(this, arguments);
 };
 
-const { updateProject } = require('../controllers/projectController');
+const { getProjectById, updateProject } = require('../controllers/projectController');
 
 function mockResponse() {
     return {
@@ -132,6 +133,36 @@ test('updateProject rejects an empty project name', async () => {
     }, res);
     assert.equal(res.statusCode, 400);
     assert.equal(state.project.project, 'Original');
+});
+
+test('getProjectById returns only restricted details for assigned employees', async () => {
+    state.project = makeProject();
+    state.employees = [{
+        name: 'TL One',
+        role: 'Lead Developer',
+        email: 'private@example.com',
+        skills: 'React, Node.js',
+        active_projects: [{
+            project_id: PROJECT_ID,
+            role: 'TL',
+            commitment: 'full'
+        }]
+    }];
+
+    const res = mockResponse();
+    await getProjectById({ params: { id: PROJECT_ID }, project: makeProject() }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.project, 'Original');
+    assert.deepEqual(res.body.teamMembers, [{
+        name: 'TL One',
+        designation: 'Lead Developer',
+        role: 'TL',
+        commitment: 'full',
+        priority: null
+    }]);
+    assert.equal(JSON.stringify(res.body.teamMembers).includes('private@example.com'), false);
+    assert.equal(JSON.stringify(res.body.teamMembers).includes('React, Node.js'), false);
 });
 
 test.after(() => {

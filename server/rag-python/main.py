@@ -108,7 +108,12 @@ def analyze_project(request: AnalyzeRequest):
             requirements=request.requirements or "",
             members=request.members or [],
             question=request.question or "What is the overview of this project?",
-            all_projects=request.projects or []
+            all_projects=request.projects or [],
+            status=request.status or "",
+            member_details=request.member_details or [],
+            deadline=request.deadline or "",
+            assigned_date=request.assigned_date or "",
+            created_at=request.created_at or ""
         )
         return result
     except Exception:
