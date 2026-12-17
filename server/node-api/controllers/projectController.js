@@ -3,13 +3,14 @@ const Employee = require('../models/Employee');
 const User = require('../models/User');
 const { ROLES, normalizeRole } = require('../config/roles');
 const ragClient = require('../services/ragClient');
+const { buildProjectTeamMembers } = require('../services/projectTeam');
+const { findProjectsForUser } = require('../services/projectScope');
 const crypto = require('crypto');
 const {
     isValidObjectId,
     isNonEmptyString,
     isOptionalString,
     isOneOf,
-    escapeRegex,
     pick
 } = require('../utils/validation');
 
@@ -70,11 +71,18 @@ const getProjects = async (req, res) => {
 
 // GET /api/projects/:id
 const getProjectById = async (req, res) => {
-    if (req.project) return res.json(req.project);
     try {
-        const project = await Project.findById(req.params.id);
+        const project = req.project || await Project.findById(req.params.id);
         if (!project) return res.status(404).json({ message: 'Project not found' });
-        return res.json(project);
+
+        const base = typeof project.toObject === 'function' ? project.toObject() : { ...project };
+        try {
+            base.teamMembers = await buildProjectTeamMembers(project);
+        } catch (err) {
+            console.error('Failed to load assigned employees for project:', err.message);
+            base.teamMembers = [];
+        }
+        return res.json(base);
     } catch (err) {
         console.error('Failed to load project:', err.message);
         return res.status(500).json({ message: 'Server error' });
@@ -94,14 +102,7 @@ const getProjectByUser = async (req, res) => {
         const user = await User.findById(req.params.userId);
         if (!user) return res.status(404).json({ message: 'User not found' });
 
-        const or = [];
-        if (user.project) or.push({ _id: user.project });
-        if (user.fullname) or.push({ tl: user.fullname });
-
-        const usernamePattern = user.username.replace(/_/g, ' ');
-        or.push({ tl: { $regex: new RegExp('^' + escapeRegex(usernamePattern) + '$', 'i') } });
-
-        const projects = await Project.find({ $or: or }).sort({ createdAt: -1 });
+        const projects = await findProjectsForUser(user);
         return res.json(projects);
     } catch (err) {
         console.error('Failed to load user projects:', err.message);
@@ -192,9 +193,8 @@ const createProject = async (req, res) => {
         }
         const tlEmployee = tlResult.employee;
 
-        if (tlEmployee.active_projects.some(p => p.role === 'TL')) {
-            return res.status(400).json({ message: `${tlName} is already a TL in another active project.` });
-        }
+        // A TL can lead multiple projects. Existing project links are appended
+        // below instead of blocking the assignment.
 
         // Deduplicate, remove the TL from the member list, and verify every
         // member exists before writing anything.
@@ -251,12 +251,12 @@ const createProject = async (req, res) => {
 
         let tempPassword = null;
         if (existingUser) {
+            // The account already exists. Link the new project but never
+            // overwrite a password the TL may already have changed. Admins can
+            // still issue a new temporary password from the Team Leads page.
             existingUser.project = newProject._id;
             existingUser.fullname = tlName;
             existingUser.role = ROLES.TEAM_LEAD;
-            tempPassword = generateTempPassword();
-            existingUser.password = tempPassword;
-            existingUser.mustChangePassword = true;
             await existingUser.save();
         } else {
             tempPassword = generateTempPassword();
@@ -277,7 +277,7 @@ const createProject = async (req, res) => {
             tlCredentials: {
                 username,
                 password: tempPassword,
-                isTemporaryPassword: true
+                isTemporaryPassword: Boolean(tempPassword)
             }
         });
     } catch (err) {

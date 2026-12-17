@@ -49,6 +49,13 @@ const authorizeProjectAccess = (source = 'params', key = 'id') => async (req, re
         return res.status(403).json({ message: 'Forbidden' });
     }
 
+    // Portfolio-wide analysis is keyed to the authenticated TL. The controller
+    // builds its project list from req.user; no project id is needed or trusted.
+    const isWorkspaceRequest = source === 'body' &&
+        req.body?.workspace === true &&
+        (rawId === undefined || rawId === null || rawId === '');
+    if (isWorkspaceRequest) return next();
+
     if (!rawId) {
         return res.status(400).json({ message: 'Project is required' });
     }

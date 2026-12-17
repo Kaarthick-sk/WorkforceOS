@@ -1,8 +1,9 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
-const { normalizeRole } = require('../config/roles');
+const { ROLES, normalizeRole } = require('../config/roles');
 
 const UNAUTHORIZED = { message: 'Authentication required' };
+const ADMIN_ROLES = [ROLES.PM, ROLES.HR];
 
 const verifyToken = async (req, res, next) => {
     const authHeader = req.headers.authorization;
@@ -23,8 +24,26 @@ const verifyToken = async (req, res, next) => {
     }
 
     try {
-        if (!decoded || typeof decoded.id !== 'string') {
+        if (!decoded || typeof decoded.id !== 'string' || !decoded.id) {
             return res.status(401).json(UNAUTHORIZED);
+        }
+
+        // Environment-provisioned admin roles are self-contained in the signed
+        // token; they intentionally have no User document to look up.
+        if (decoded.admin === true) {
+            const adminRole = normalizeRole(decoded.role);
+            if (!ADMIN_ROLES.includes(adminRole)) {
+                return res.status(401).json(UNAUTHORIZED);
+            }
+            req.user = {
+                id: decoded.id,
+                username: decoded.username || adminRole.toLowerCase(),
+                fullname: decoded.fullname || (adminRole === ROLES.HR ? 'HR Manager' : 'Project Manager'),
+                role: adminRole,
+                project: null,
+                admin: true
+            };
+            return next();
         }
 
         const user = await User.findById(decoded.id).select('username fullname role project');

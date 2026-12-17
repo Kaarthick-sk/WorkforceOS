@@ -62,33 +62,75 @@ def recommend_team(requirements: str, deadline: str, employee_statuses: list = N
 
 
 def analyze_project_rag(project_name: str, company: str, prob_statement: str,
-                         requirements: str, members: list, question: str, all_projects: list = None) -> dict:
+                         requirements: str, members: list, question: str, all_projects: list = None,
+                         status: str = "", member_details: list = None, deadline: str = "",
+                         assigned_date: str = "", created_at: str = "",
+                         workspace: bool = False) -> dict:
     """Retrieve relevant context and generate analysis response."""
     context_parts = []
     all_projects = all_projects or []
+    member_details = member_details or []
+
+    if workspace:
+        result = generate_workspace_response(question, all_projects)
+        return {
+            "question": question,
+            "type": result.get("type", "text"),
+            "response": result.get("message", ""),
+            "chart": result.get("chart"),
+            "chartType": result.get("chartType"),
+            "title": result.get("title"),
+            "data": result.get("data"),
+            "context_used": _workspace_context_summary(all_projects)
+        }
 
     if project_name:
         context_parts.append(f"Project: {project_name}")
     if company:
         context_parts.append(f"Company: {company}")
+    if status:
+        context_parts.append(f"Status: {status}")
+    if deadline:
+        context_parts.append(f"Deadline: {deadline}")
+    if assigned_date:
+        context_parts.append(f"Assigned date: {assigned_date}")
+    if created_at:
+        context_parts.append(f"Created: {created_at}")
     if prob_statement:
         context_parts.append(f"Problem Statement: {prob_statement}")
     if requirements:
         context_parts.append(f"Requirements: {requirements}")
     if members:
         context_parts.append(f"Team Members: {', '.join(members)}")
+    if member_details:
+        assignments = ", ".join([
+            f"{m.get('name', 'Unknown')} ({_assignment_label(m)})"
+            for m in member_details if m.get('name')
+        ])
+        if assignments:
+            context_parts.append(f"Assignments: {assignments}")
 
     context = ". ".join(context_parts)
 
-    # Retrieve related employees for context enrichment
-    if requirements:
-        related = search_employees(requirements, top_k=3)
-        if related:
-            skills_context = ", ".join([f"{r['name']} ({r['skills']})" for r in related])
-            context += f". Related skilled employees: {skills_context}"
+    # Do not pull employees from unrelated projects into project-specific answers.
+    # The assigned roster passed by the Node API is the only team source of truth.
 
     # Generate rule-based intelligent response
-    result = generate_analysis_response(question, context, project_name, prob_statement, requirements, members, all_projects)
+    result = generate_analysis_response(
+        question,
+        context,
+        project_name,
+        prob_statement,
+        requirements,
+        members,
+        all_projects,
+        status,
+        member_details,
+        company=company,
+        deadline=deadline,
+        assigned_date=assigned_date,
+        created_at=created_at
+    )
 
     return {
         "question": question,
@@ -172,18 +214,318 @@ def generate_chart_data(query: str, projects: list) -> dict:
     }
 
 
+def _assignment_label(member):
+    role_label = "Team Lead" if member.get("role") == "TL" else "Team member"
+    parts = [role_label]
+    designation = member.get("designation") or ""
+    if designation:
+        parts.append(designation)
+    commitment = member.get("commitment")
+    if commitment:
+        parts.append(f"commitment: {commitment}")
+    priority = member.get("priority")
+    if priority not in (None, ""):
+        parts.append(f"priority: {priority}")
+    return "; ".join(parts)
+
+
+def _project_title(project: dict) -> str:
+    return str(project.get("project") or project.get("project_name") or "Unnamed project")
+
+
+def _project_members(project: dict) -> list:
+    members = []
+    for member in project.get("members") or []:
+        if isinstance(member, str) and member.strip():
+            members.append(member.strip())
+        elif isinstance(member, dict) and member.get("name"):
+            members.append(str(member["name"]))
+    return members
+
+
+def _project_status(project: dict) -> str:
+    return str(project.get("status") or "not specified")
+
+
+def _project_deadline(project: dict) -> str:
+    return str(project.get("deadline") or project.get("period_alloted") or "not specified")
+
+
+def _project_gaps(project: dict) -> list:
+    gaps = []
+    if not str(project.get("requirements") or "").strip():
+        gaps.append("requirements")
+    if not str(project.get("prob_statement") or "").strip():
+        gaps.append("problem statement")
+    if _project_deadline(project) == "not specified":
+        gaps.append("deadline/period")
+    if len(_project_members(project)) < 3:
+        gaps.append("team size below 3")
+    if _project_status(project).lower() in ("on hold", "cancelled"):
+        gaps.append("status: " + _project_status(project))
+    return gaps
+
+
+def _project_risk(project: dict) -> dict:
+    team_size = len(_project_members(project))
+    level = "High" if team_size < 2 else ("Medium" if team_size < 4 else "Low")
+    rank = {"High": 3, "Medium": 2, "Low": 1}[level]
+    gaps = _project_gaps(project)
+    return {
+        "name": _project_title(project),
+        "status": _project_status(project),
+        "deadline": _project_deadline(project),
+        "team_size": team_size,
+        "level": level,
+        "rank": rank,
+        "gaps": gaps,
+        "score": rank * 10 + len(gaps),
+        "critical": rank == 3 or _project_status(project).lower() in ("on hold", "cancelled")
+                    or not str(project.get("requirements") or "").strip()
+    }
+
+
+def _workspace_context_summary(projects: list) -> str:
+    if not projects:
+        return "No assigned projects were provided."
+    return "; ".join([
+        f"{_project_title(p)} (status: {_project_status(p)}, risk: {_project_risk(p)['level']})"
+        for p in projects
+    ])
+
+
+def _named_project(question: str, projects: list):
+    lowered = (question or "").lower()
+    matches = [
+        p for p in projects
+        if _project_title(p) and _project_title(p).lower() in lowered
+    ]
+    return max(matches, key=lambda p: len(_project_title(p))) if matches else None
+
+
+def _project_line(project: dict) -> str:
+    risk = _project_risk(project)
+    gaps = ", ".join(risk["gaps"]) if risk["gaps"] else "none recorded"
+    return (
+        f"• **{risk['name']}** — status: {risk['status']}; team: {risk['team_size']} member(s); "
+        f"risk: {risk['level']}; gaps: {gaps}"
+    )
+
+
+def _risk_lines(projects: list) -> str:
+    return "\n".join([_project_line(p) for p in projects])
+
+
+def generate_workspace_response(question: str, projects: list) -> dict:
+    """Answer a TL workspace question using only the assigned projects supplied by Node."""
+    q_lower = question.lower() if question else ""
+
+    if not projects:
+        return {
+            "type": "text",
+            "message": "No projects are assigned to your Team Lead account, so there is nothing to analyze yet."
+        }
+
+    if any(word in q_lower for word in ["chart", "graph", "distribution"]):
+        chart_info = generate_chart_data(question, projects)
+        return {
+            "type": "mixed",
+            "message": f"Sure! Here is the {chart_info['title'].lower()} for your assigned projects.",
+            "chart": chart_info
+        }
+
+    selected = _named_project(question, projects)
+    if selected:
+        name = _project_title(selected)
+        risk = _project_risk(selected)
+        members = _project_members(selected)
+        if any(word in q_lower for word in ["risk", "brief", "challenge", "issue"]):
+            reasons = ", ".join(risk["gaps"]) if risk["gaps"] else "no missing saved fields"
+            return {
+                "type": "text",
+                "message": (
+                    f"**Risk Brief — {name}:**\n\n"
+                    f"• Saved status: **{risk['status']}**\n"
+                    f"• Deadline / period: {risk['deadline']}\n"
+                    f"• Team size: {risk['team_size']} member(s)\n"
+                    f"• Risk level: **{risk['level']}** (existing rule: <2 High, <4 Medium, otherwise Low)\n"
+                    f"• Recorded gaps: {reasons}\n\n"
+                    f"This brief uses only the saved record for {name}."
+                )
+            }
+        if any(word in q_lower for word in ["who", "team", "member", "working"]):
+            team = ", ".join(members) if members else "no team members saved"
+            return {
+                "type": "text",
+                "message": f"**{name} assigned team:** {team}. Only this project's saved roster is shown."
+            }
+        return {
+            "type": "text",
+            "message": (
+                f"**{name}:** status {risk['status']}; deadline {risk['deadline']}; "
+                f"{risk['team_size']} member(s); risk {risk['level']}. "
+                f"Requirements on record: {str(selected.get('requirements') or 'not specified')[:180]}."
+            )
+        }
+
+    active = [p for p in projects if _project_status(p).strip().lower() == "active"]
+    risks = [_project_risk(p) for p in projects]
+    highest = max(risks, key=lambda r: (r["score"], r["name"]))
+    critical = [r for r in risks if r["critical"]]
+    attention = sorted(risks, key=lambda r: (-r["score"], r["name"]))
+    without_requirements = [r for r in risks if "requirements" in r["gaps"]]
+
+    if "active" in q_lower and any(w in q_lower for w in ["how many", "count", "number"]):
+        return {
+            "type": "text",
+            "message": (
+                f"You have **{len(active)}** active project(s). "
+                "Active means the saved status is exactly \"Active\". "
+                + ("Active project(s): " + ", ".join(_project_title(p) for p in active) + "."
+                   if active else "No project currently has that status.")
+            )
+        }
+
+    if "which" in q_lower and "active" in q_lower:
+        names = ", ".join(_project_title(p) for p in active) if active else "none"
+        return {
+            "type": "text",
+            "message": f"Active projects: **{names}**. Active means the saved status is exactly \"Active\"."
+        }
+
+    if any(w in q_lower for w in ["list", "all my projects", "my projects"]) and not any(
+        w in q_lower for w in ["risk", "compare", "attention", "issue"]
+    ):
+        return {
+            "type": "text",
+            "message": (
+                "**Your assigned projects:**\n\n"
+                + "\n".join([f"• **{_project_title(p)}** — status: {_project_status(p)}" for p in projects])
+                + f"\n\nTotal: {len(projects)} project(s); {len(active)} active."
+            )
+        }
+
+    if any(w in q_lower for w in ["highest risk", "most risk", "riskiest"]):
+        return {
+            "type": "text",
+            "message": (
+                f"**Highest risk:** {highest['name']} — **{highest['level']}** risk. "
+                f"Saved status: {highest['status']}; team: {highest['team_size']} member(s); "
+                f"gaps: {', '.join(highest['gaps']) if highest['gaps'] else 'none recorded'}. "
+                "Risk level follows the existing team-size rule: <2 High, <4 Medium, otherwise Low."
+            )
+        }
+
+    if any(w in q_lower for w in ["critical", "immediate attention", "need attention", "needs attention"]):
+        if not critical:
+            return {
+                "type": "text",
+                "message": (
+                    "No project meets the critical-risk rules: fewer than 2 team members, "
+                    "On Hold/Cancelled status, or no saved requirements."
+                )
+            }
+        return {
+            "type": "text",
+            "message": (
+                "**Projects needing attention:**\n\n"
+                + _risk_lines([p for p in projects if _project_risk(p)["critical"]])
+                + "\n\nRanked by saved status, team size, and missing record fields only."
+            )
+        }
+
+    if "risk" in q_lower and any(w in q_lower for w in ["summar", "across", "all", "overview"]):
+        return {
+            "type": "text",
+            "message": (
+                "**Risk summary across your assigned projects:**\n\n"
+                + _risk_lines(projects)
+                + f"\n\nHighest risk: **{highest['name']} ({highest['level']})**. "
+                "Risk level uses the existing team-size rule; gaps come from saved fields only."
+            )
+        }
+
+    if "compare" in q_lower and "risk" in q_lower:
+        return {
+            "type": "text",
+            "message": (
+                "**Risk comparison:**\n\n"
+                + "\n".join([
+                    f"• **{r['name']}** — {r['level']}; status {r['status']}; "
+                    f"{r['team_size']} member(s); gaps: {', '.join(r['gaps']) if r['gaps'] else 'none'}"
+                    for r in attention
+                ])
+                + "\n\nRanked using the existing team-size risk rule and saved record gaps."
+            )
+        }
+
+    if "unresolved" in q_lower or any(w in q_lower for w in ["issue", "issues"]):
+        most = attention[0]
+        return {
+            "type": "text",
+            "message": (
+                "There is no issue tracker in the project records, so I can only report gaps in the saved data. "
+                f"**{most['name']}** has the most recorded gaps ({len(most['gaps'])}): "
+                f"{', '.join(most['gaps']) if most['gaps'] else 'none'}."
+            )
+        }
+
+    if "pending requirement" in q_lower or any(
+        w in q_lower for w in ["requirements pending", "pending requirements", "missing requirements"]
+    ):
+        if not without_requirements:
+            return {"type": "text", "message": "Every assigned project has requirements saved in its record."}
+        return {
+            "type": "text",
+            "message": (
+                "**Projects with no requirements saved:**\n\n"
+                + "\n".join([f"• **{r['name']}** — status: {r['status']}" for r in without_requirements])
+                + "\n\nI cannot infer whether saved requirements are complete without an issue tracker."
+            )
+        }
+
+    if any(w in q_lower for w in ["overview", "summar", "tell me about", "how many"]):
+        return {
+            "type": "text",
+            "message": (
+                "**Your project workspace:**\n\n"
+                + _risk_lines(projects)
+                + f"\n\nTotal: {len(projects)} project(s); {len(active)} active. "
+                f"Highest risk: {highest['name']} ({highest['level']})."
+            )
+        }
+
+    return {
+        "type": "text",
+        "message": (
+            "I can answer portfolio questions from your assigned projects: counts, active projects, "
+            "risk summaries, comparisons, and individual project briefs. "
+            f"You have {len(projects)} assigned project(s). Try 'Which project has the highest risk?' "
+            "or name a specific project."
+        )
+    }
+
+
 def generate_analysis_response(question: str, context: str, project_name: str,
-                                 prob_statement: str, requirements: str, members: list, all_projects: list = None) -> dict:
-    """Generate meaningful response based on project context or global data."""
+                                 prob_statement: str, requirements: str, members: list,
+                                 all_projects: list = None, status: str = "",
+                                 member_details: list = None, company: str = "",
+                                 deadline: str = "", assigned_date: str = "",
+                                 created_at: str = "") -> dict:
+    """Answer using only the project context supplied by the Node API."""
     q_lower = question.lower() if question else ""
     all_projects = all_projects or []
+    member_details = member_details or []
+    status = status or "not specified"
+    deadline = deadline or "not specified"
+    assignments = [m for m in member_details if m.get("name")]
 
     # Intent Detection for Visualization
-    if any(word in q_lower for word in ["chart", "graph", "distribution", "compare", "analysis"]):
+    if any(word in q_lower for word in ["chart", "graph", "distribution", "compare"]):
         chart_info = generate_chart_data(question, all_projects)
         return {
             "type": "mixed",
-            "message": f"Sure! Here is the {chart_info['title'].lower()} based on current system data.",
+            "message": f"Sure! Here is the {chart_info['title'].lower()} for the selected project’s saved data.",
             "chart": chart_info
         }
 
@@ -192,56 +534,133 @@ def generate_analysis_response(question: str, context: str, project_name: str,
             "type": "text",
             "message": (
                 f"**Risk Analysis for {project_name}:**\n\n"
-                f"Based on the problem statement — *{prob_statement}* — the key risks include:\n\n"
-                f"• **Technical Risk**: Complex requirements like {requirements[:100]}... may require specialized expertise.\n"
-                f"• **Resource Risk**: Team of {len(members)} members must be carefully coordinated.\n"
-                f"• **Timeline Risk**: Meeting deadlines requires clear milestone definitions.\n"
-                f"• **Scope Creep**: Problem statement complexity suggests close requirement management.\n\n"
-                f"**Mitigation**: Regular sprints, clear documentation, and iterative testing are recommended."
+                f"**Current status**: {status}\n"
+                f"**Deadline / period**: {deadline}\n"
+                f"**Team size**: {len(members)} member(s)\n\n"
+                f"Based on the saved problem statement — *{prob_statement or 'not specified'}* — and "
+                f"requirements — *{requirements[:140] or 'not specified'}* — the areas to monitor are:\n\n"
+                f"• **Delivery**: confirm milestones against the stated deadline and current status.\n"
+                f"• **Staffing**: verify that assigned commitments cover the saved requirements.\n"
+                f"• **Scope**: keep the problem statement and requirements baselined; review changes explicitly.\n\n"
+                f"**Recommended next step**: review the assignment list in this project view and confirm ownership of each requirement."
             )
         }
-    elif any(word in q_lower for word in ["team", "member", "who"]):
+    if any(word in q_lower for word in ["responsib", "dut", "role"]):
+        if assignments:
+            lines = "\n".join([
+                f"• **{m['name']}** — {_assignment_label(m)}."
+                for m in assignments
+            ])
+            return {
+                "type": "text",
+                "message": (
+                    f"**Project Responsibilities — {project_name}:**\n\n{lines}\n\n"
+                    f"Responsibility is represented by the assignment role, designation, commitment, and "
+                    f"priority stored for this project. Contact details and unrelated employees are not included."
+                )
+            }
+        return {"type": "text", "message": f"No assignment details are stored for {project_name}."}
+
+    if any(word in q_lower for word in ["team", "member", "who", "working"]):
+        if assignments:
+            lines = "\n".join([f"• **{m['name']}** — {_assignment_label(m)}." for m in assignments])
+            return {
+                "type": "text",
+                "message": (
+                    f"**Assigned team for {project_name}:**\n\n{lines}\n\n"
+                    f"Only employees assigned to this project are listed."
+                )
+            }
         if members:
-            msg = (
-                f"**Team Composition for {project_name}:**\n\n"
-                f"The project has {len(members)} assigned members: {', '.join(members)}.\n\n"
-                f"Based on the requirements ({requirements[:80]}...), the team covers the necessary skill sets. "
-                f"Ensure roles are clearly defined with a designated Team Lead coordinating tasks."
+            return {
+                "type": "text",
+                "message": (
+                    f"**Assigned team for {project_name}:** {', '.join(members)}. "
+                    f"Only employees assigned to this project are listed."
+                )
+            }
+        return {
+            "type": "text",
+            "message": f"No team members are assigned to {project_name} in the saved project record."
+        }
+    if any(word in q_lower for word in ["progress", "status", "complete", "done"]):
+        return {
+            "type": "text",
+            "message": (
+                f"**Status for {project_name}:**\n\n"
+                f"Current status: **{status}**.\n"
+                f"Created: {created_at or 'not specified'}. Assigned date: {assigned_date or 'not specified'}.\n"
+                f"Deadline / period: {deadline}.\n"
+                f"Assigned team: {len(members)} member(s).\n\n"
+                f"Requirements on record: {requirements[:180] if requirements else 'not specified'}."
             )
-            return {"type": "text", "message": msg}
-        return {"type": "text", "message": f"No team members have been assigned to {project_name} yet. Use the RAG recommendation system to suggest the ideal team."}
-    elif any(word in q_lower for word in ["progress", "status", "complete", "done"]):
-        msg = (
-            f"**Progress Assessment for {project_name}:**\n\n"
-            f"Project is currently active. Based on the requirements scope, focus areas should include:\n"
-            f"1. Requirement validation with {members[0] if members else 'Team Lead'}\n"
-            f"2. Technical architecture design\n"
-            f"3. Iterative development with regular reviews\n"
-            f"4. Testing and quality assurance\n\n"
-            f"Regular communication between all {len(members)} team members is critical for on-time delivery."
-        )
-        return {"type": "text", "message": msg}
-    elif any(word in q_lower for word in ["recommend", "suggest", "improve", "better"]):
-        msg = (
-            f"**Recommendations for {project_name}:**\n\n"
-            f"• Define clear acceptance criteria for: {requirements[:80]}...\n"
-            f"• Schedule weekly stand-ups with the {len(members)}-member team\n"
-            f"• Use version control and CI/CD pipelines\n"
-            f"• Document the problem statement evolution regularly\n"
-            f"• Set up monitoring and feedback loops early in development"
-        )
-        return {"type": "text", "message": msg}
-    else:
-        msg = (
+        }
+    if any(word in q_lower for word in ["summar", "overview", "tell me about"]):
+        team_lines = "\n".join(
+            [f"• **{m['name']}** — {_assignment_label(m)}." for m in assignments]
+        ) or "• No team assignments stored."
+        return {
+            "type": "text",
+            "message": (
+                f"**Project Summary — {project_name}:**\n\n"
+                f"**Client**: {company or 'not specified'}\n"
+                f"**Status**: {status}\n"
+                f"**Created**: {created_at or 'not specified'}\n"
+                f"**Assigned date**: {assigned_date or 'not specified'}\n"
+                f"**Deadline / period**: {deadline}\n"
+                f"**Problem statement**: {prob_statement or 'not specified'}\n"
+                f"**Requirements**: {requirements or 'not specified'}\n\n"
+                f"**Assigned team**:\n{team_lines}\n\n"
+                f"This summary uses only the saved record for {project_name}."
+            )
+        }
+
+    if any(word in q_lower for word in ["attention", "focus", "priority", "concern"]):
+        concerns = []
+        if status.lower() in ["on hold", "cancelled"]:
+            concerns.append(f"Resolve the current **{status}** status before resuming delivery.")
+        if len(members) < 3:
+            concerns.append("Confirm whether the current team size is sufficient for the saved requirements.")
+        if deadline == "not specified":
+            concerns.append("Add a clear deadline or period so progress can be measured.")
+        if not requirements:
+            concerns.append("Capture detailed requirements and acceptance criteria.")
+        if not concerns:
+            concerns.append("Maintain regular reviews against the saved requirements and deadline.")
+        return {
+            "type": "text",
+            "message": (
+                f"**Areas Needing Attention — {project_name}:**\n\n"
+                + "\n".join([f"• {item}" for item in concerns])
+                + f"\n\nCurrent status: {status}. Team size: {len(members)} member(s)."
+            )
+        }
+
+    if any(word in q_lower for word in ["recommend", "suggest", "improve", "better"]):
+        return {
+            "type": "text",
+            "message": (
+                f"**Recommendations for {project_name}:**\n\n"
+                f"• Confirm acceptance criteria for: {requirements[:120] if requirements else 'the saved requirements'}.\n"
+                f"• Review the {len(members)}-member assignment list and confirm ownership of each area.\n"
+                f"• Track milestones against deadline: {deadline}.\n"
+                f"• Document decisions and keep the problem statement up to date."
+            )
+        }
+
+    return {
+        "type": "text",
+        "message": (
             f"**Project Analysis — {project_name}:**\n\n"
-            f"**Company**: {context.split('Company: ')[1].split('.')[0] if 'Company:' in context else 'N/A'}\n"
+            f"**Client**: {company or 'not specified'}\n"
+            f"**Status**: {status}\n"
             f"**Problem**: {prob_statement[:200] if prob_statement else 'Not specified'}\n"
-            f"**Team Size**: {len(members)} members\n"
-            f"**Requirements Summary**: {requirements[:150] if requirements else 'Not specified'}...\n\n"
-            f"This project addresses a well-defined problem scope. The assigned team should focus on "
-            f"iterative delivery, clear documentation, and stakeholder alignment throughout the project lifecycle."
+            f"**Team Size**: {len(members)} member(s)\n"
+            f"**Requirements Summary**: {requirements[:150] if requirements else 'Not specified'}\n\n"
+            f"Ask about who is assigned, responsibilities, status, risks, a summary, or areas needing attention. "
+            f"Answers use only this project’s saved context."
         )
-        return {"type": "text", "message": msg}
+    }
 
 
 def summarize_project(project_name: str, company: str, prob_statement: str,

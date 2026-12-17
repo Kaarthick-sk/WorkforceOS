@@ -2,7 +2,9 @@ import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import Navbar from '../components/Navbar';
-import { IconCheckCircle, IconFlag, IconFolder, IconSpark } from '../components/Icons';
+import ChartRenderer from '../components/ChartRenderer';
+import MarkdownText from '../components/MarkdownText';
+import { IconCheckCircle, IconFlag, IconFolder, IconSend, IconSpark } from '../components/Icons';
 
 function getStatusBadge(status) {
   const map = {
@@ -14,17 +16,26 @@ function getStatusBadge(status) {
   return map[status] || 'badge-info';
 }
 
+const suggestedQuestions = [
+  'How many active projects do I have?',
+  'List all my projects.',
+  'Which project has the highest risk?',
+  'Summarize the risks across all my projects.',
+  'Compare the risk levels of my projects.',
+  'Which projects have pending requirements?',
+];
+
 export default function Dashboard() {
   const [projects, setProjects] = useState([]);
-  const [selectedProjectId, setSelectedProjectId] = useState('');
   const [loading, setLoading] = useState(true);
   const [messages, setMessages] = useState([
     {
       role: 'ai',
-      text: 'Select an assigned project and run a risk analysis to inspect staffing gaps, schedule pressure, and mitigation steps.',
+      text: 'Ask me about your assigned projects: counts, active work, risk summaries, comparisons, or an individual project brief.',
     },
   ]);
-  const [ragLoading, setRagLoading] = useState(false);
+  const [question, setQuestion] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
   const chatContainerRef = useRef(null);
   const navigate = useNavigate();
 
@@ -34,15 +45,21 @@ export default function Dashboard() {
     fetchProjects();
   }, []);
 
+  useEffect(() => {
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+    }
+  }, [messages]);
+
   const fetchProjects = async () => {
+    if (!user.id) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await api.get(`/api/projects/user/${user.id}`);
-      const list = res.data || [];
-      setProjects(list);
-      if (list.length > 0) {
-        setSelectedProjectId(list[0]._id);
-      }
+      setProjects(Array.isArray(res.data) ? res.data : []);
     } catch {
       setProjects([]);
     } finally {
@@ -50,46 +67,51 @@ export default function Dashboard() {
     }
   };
 
-  useEffect(() => {
-    if (chatContainerRef.current) {
-      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-    }
-  }, [messages]);
+  const handleAsk = async () => {
+    const userQuestion = question.trim();
+    if (!userQuestion || chatLoading) return;
 
-  const fetchRagSummary = async () => {
-    if (!projects.length) return;
-    setRagLoading(true);
-    const p = projects.find((item) => item._id === selectedProjectId) || projects[0];
-
-    setMessages((prev) => [
-      ...prev,
-      { role: 'user', text: `Generate risk analysis for ${p.project}` },
-    ]);
+    setMessages((prev) => [...prev, { role: 'user', text: userQuestion }]);
+    setQuestion('');
+    setChatLoading(true);
 
     try {
-      const res = await api.post('/api/rag/project-summary', {
-        project_id: p._id,
-        project_name: p.project,
-        company: p.company,
-        prob_statement: p.prob_statement,
-        requirements: p.requirements,
-        members: (p.members || []).map((m) => (typeof m === 'string' ? m : m.name)),
-        status: p.status,
+      // No project_id: the API derives the project set from the authenticated TL.
+      const res = await api.post('/api/rag/analyze-project', {
+        workspace: true,
+        question: userQuestion,
       });
+      const data = res.data;
       setMessages((prev) => [
         ...prev,
-        { role: 'ai', text: res.data.summary || 'No summary returned for this project.' },
+        {
+          role: 'ai',
+          text: data.response || 'No response returned.',
+          type: data.type || 'text',
+          chart:
+            data.chart ||
+            (data.type === 'chart'
+              ? { chartType: data.chartType, data: data.data, title: data.title }
+              : null),
+        },
       ]);
     } catch {
       setMessages((prev) => [
         ...prev,
         {
           role: 'ai',
-          text: 'The RAG analysis service is unavailable. Verify that the Python RAG service is running and try again.',
+          text: 'The AI analyst service is temporarily unavailable. Verify the RAG service is running and try again.',
         },
       ]);
     } finally {
-      setRagLoading(false);
+      setChatLoading(false);
+    }
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleAsk();
     }
   };
 
@@ -102,12 +124,11 @@ export default function Dashboard() {
           <div>
             <h1 className="page-title">Assigned Projects</h1>
             <p className="page-subtitle">
-              Track project timelines, inspect member rosters, and evaluate delivery risks.
+              Track project timelines, inspect member rosters, and evaluate delivery risks across your workspace.
             </p>
           </div>
         </div>
 
-        {/* KPI Strip */}
         <section className="stats-grid" aria-label="Project summary">
           <div className="stat-card">
             <div>
@@ -144,7 +165,6 @@ export default function Dashboard() {
           </div>
         </section>
 
-        {/* Projects Table */}
         <section className="panel" style={{ marginBottom: '20px' }}>
           <div className="panel-header">
             <h2 className="panel-title">Project roster</h2>
@@ -205,63 +225,84 @@ export default function Dashboard() {
           )}
         </section>
 
-        {/* RAG Risk Panel */}
-        <section className="panel panel-intel">
+        <section className="panel panel-intel analyst-panel">
           <div className="panel-header">
-            <div className="panel-title">
-              <IconSpark size={16} />
-              <span>Project Risk Brief</span>
-              <span className="intel-tag">RAG Analyst</span>
-            </div>
-            {projects.length > 1 && (
-              <div style={{ minWidth: '220px' }}>
-                <select
-                  aria-label="Select project for risk analysis"
-                  className="form-select"
-                  value={selectedProjectId}
-                  onChange={(e) => setSelectedProjectId(e.target.value)}
-                  style={{ padding: '6px 10px', fontSize: '13px' }}
-                >
-                  {projects.map((p) => (
-                    <option key={p._id} value={p._id}>
-                      {p.project}
-                    </option>
-                  ))}
-                </select>
+            <div>
+              <div className="panel-title">
+                <IconSpark size={16} />
+                <span>TL Workspace Assistant</span>
+                <span className="intel-tag">Workspace</span>
               </div>
-            )}
+              <p className="panel-meta" style={{ marginTop: '4px' }}>
+                Answers are drawn only from projects assigned to your Team Lead account.
+              </p>
+            </div>
           </div>
 
-          <div id="dashboard-chat-container" ref={chatContainerRef} className="analyst-feed analyst-feed-compact">
+          <div id="dashboard-chat-container" ref={chatContainerRef} className="analyst-feed">
             {messages.map((msg, i) => (
               <div
                 key={i}
                 className={`msg-bubble ${msg.role === 'user' ? 'msg-bubble-user' : 'msg-bubble-ai'}`}
               >
-                <div className="msg-text">{msg.text}</div>
+                {msg.text && (
+                  msg.role === 'user'
+                    ? <div className="msg-text msg-text-plain">{msg.text}</div>
+                    : <MarkdownText text={msg.text} />
+                )}
+                {(msg.type === 'chart' || msg.type === 'mixed') && msg.chart && (
+                  <ChartRenderer
+                    chartType={msg.chart.chartType}
+                    data={msg.chart.data}
+                    title={msg.chart.title}
+                  />
+                )}
               </div>
             ))}
-            {ragLoading && (
-              <div className="msg-bubble msg-bubble-ai" style={{ flexDirection: 'row', alignItems: 'center' }}>
+            {chatLoading && (
+              <div className="msg-bubble msg-bubble-ai" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <div className="spinner spinner-sm" />
-                <span style={{ color: 'var(--ink-secondary)' }}>Analyzing project context...</span>
+                <span style={{ color: 'var(--ink-secondary)' }}>Analyzing your workspace…</span>
               </div>
             )}
           </div>
 
-          <div className="analyst-toolbar">
-            <span className="panel-meta">
-              Synthesizes project requirements, roster skills, and current delivery status.
-            </span>
+          {messages.length <= 1 && (
+            <div className="prompt-chips">
+              {suggestedQuestions.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  className="prompt-chip"
+                  onClick={() => setQuestion(q)}
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="analyst-composer">
+            <input
+              id="workspace-question-input"
+              className="form-input"
+              type="text"
+              placeholder="Ask about your assigned projects…"
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={handleKeyDown}
+              disabled={chatLoading}
+            />
             <button
-              id="generate-rag-summary"
+              id="send-workspace-question"
               type="button"
               className="btn btn-intel"
-              onClick={fetchRagSummary}
-              disabled={ragLoading || !projects.length}
+              onClick={handleAsk}
+              disabled={chatLoading || !question.trim()}
+              aria-label="Send question"
             >
-              <IconSpark size={15} />
-              <span>{ragLoading ? 'Generating analysis...' : 'Generate risk analysis'}</span>
+              <IconSend size={15} />
+              <span>Ask</span>
             </button>
           </div>
         </section>

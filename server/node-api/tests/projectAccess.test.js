@@ -113,6 +113,28 @@ test('a Team Lead cannot omit the project id in the request body', async () => {
     assert.equal(nextCalled, false);
 });
 
+test('a Team Lead can use the workspace flag without a project id', async () => {
+    const req = {
+        user: { id: '507f1f77bcf86cd799439013', role: ROLES.TEAM_LEAD },
+        body: { workspace: true, question: 'How many active projects do I have?' }
+    };
+    const { res, nextCalled } = await run(authorizeProjectAccess('body', 'project_id'), req);
+    assert.equal(res.statusCode, 200);
+    assert.equal(nextCalled, true);
+    assert.equal(req.project, undefined);
+});
+
+test('the workspace flag does not bypass project id authorization', async () => {
+    state.project = project({ tl: 'Other TL' });
+    const req = {
+        user: { id: '507f1f77bcf86cd799439013', role: ROLES.TEAM_LEAD },
+        body: { workspace: true, project_id: OTHER_PROJECT_ID }
+    };
+    const { res, nextCalled } = await run(authorizeProjectAccess('body', 'project_id'), req);
+    assert.equal(res.statusCode, 403);
+    assert.equal(nextCalled, false);
+});
+
 test.after(() => {
     Module._load = originalLoad;
 });

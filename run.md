@@ -60,5 +60,5 @@ npm run test:rag
 
 ## Login
 
-- Admin: the `USER_USERNAME` / `USER_PASSWORD` you set in `server\node-api\.env`.
-- Team Lead: credentials are shown after creating a project in the admin app.
+- Admin: choose **PM** or **HR** in the dropdown on `http://localhost:3001` and enter the matching `PM_PASS` / `HR_PASS` from `server\node-api\.env`. Restart the API after changing these values.
+- Team Lead: credentials are shown after creating a project in the admin app. TLs can lead more than one project and stay selectable in the Team Lead dropdown.

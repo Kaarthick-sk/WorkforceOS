@@ -125,6 +125,36 @@ test('an account with an unknown stored role gets 401', async () => {
     assert.equal(nextCalled, false);
 });
 
+test('an environment admin token is trusted without a User record', async () => {
+    state.validToken = true;
+    state.user = null;
+    state.payload = {
+        id: 'env-admin-hr',
+        username: 'hr',
+        fullname: 'HR Manager',
+        role: 'HR',
+        admin: true
+    };
+    const req = { headers: { authorization: 'Bearer admin-token' } };
+    const { res, nextCalled } = await run(verifyToken, req);
+
+    assert.equal(nextCalled, true);
+    assert.equal(res.statusCode, 200);
+    assert.equal(req.user.role, ROLES.HR);
+    assert.equal(req.user.admin, true);
+    assert.equal(req.user.id, 'env-admin-hr');
+});
+
+test('an environment admin token cannot claim the Team Lead role', async () => {
+    state.validToken = true;
+    state.payload = { id: 'env-admin-fake', role: 'TeamLead', admin: true };
+    const { res, nextCalled } = await run(verifyToken, {
+        headers: { authorization: 'Bearer admin-token' }
+    });
+    assert.equal(res.statusCode, 401);
+    assert.equal(nextCalled, false);
+});
+
 test('authorizeRoles rejects an authenticated but unauthorized role with 403', async () => {
     const middleware = authorizeRoles(ROLES.PM);
     const { res, nextCalled } = await run(middleware, { user: { role: ROLES.TEAM_LEAD } });

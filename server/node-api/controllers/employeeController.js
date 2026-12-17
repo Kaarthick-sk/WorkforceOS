@@ -19,19 +19,11 @@ function syncInBackground() {
 
 // GET /api/employees
 const getEmployees = async (req, res) => {
-    const { eligible_tl } = req.query;
     try {
-        let filter = {};
-        if (eligible_tl === 'true') {
-            filter = {
-                active_projects: {
-                    $not: {
-                        $elemMatch: { role: 'TL' }
-                    }
-                }
-            };
-        }
-        const employees = await Employee.find(filter).sort({ createdAt: -1 });
+        // A Team Lead may lead more than one project. The eligible_tl flag is
+        // kept for the Create Project form, but no longer hides employees who
+        // are already assigned as TL elsewhere.
+        const employees = await Employee.find({}).sort({ createdAt: -1 });
         res.json(employees);
     } catch (err) {
         console.error('Failed to list employees:', err.message);

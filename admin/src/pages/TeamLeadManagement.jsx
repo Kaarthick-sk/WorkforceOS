@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import AdminLayout from '../components/AdminLayout';
 import ConfirmDialog from '../components/ConfirmDialog';
-import { IconAlert, IconRefresh, IconSearch, IconUsers } from '../components/Icons';
+import { IconAlert, IconCheckCircle, IconCopy, IconRefresh, IconSearch, IconUsers } from '../components/Icons';
 import api from '../services/api';
+import { copyText } from '../utils/clipboard';
 
 function formatDate(value) {
   if (!value) return '—';
@@ -17,6 +18,7 @@ export default function TeamLeadManagement() {
   const [resetTarget, setResetTarget] = useState(null);
   const [resetting, setResetting] = useState(false);
   const [tempResult, setTempResult] = useState(null);
+  const [copyStatus, setCopyStatus] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -59,6 +61,7 @@ export default function TeamLeadManagement() {
         temporaryPassword: res.data.temporaryPassword,
         message: res.data.message
       });
+      setCopyStatus('');
       setResetTarget(null);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to reset password.');
@@ -68,7 +71,20 @@ export default function TeamLeadManagement() {
     }
   };
 
-  const closeTempResult = () => setTempResult(null);
+  const handleCopyPassword = async () => {
+    if (!tempResult?.temporaryPassword) return;
+    const copied = await copyText(tempResult.temporaryPassword);
+    setCopyStatus(
+      copied
+        ? 'Temporary password copied!'
+        : 'Could not copy automatically. Select and copy the password manually.'
+    );
+  };
+
+  const closeTempResult = () => {
+    setTempResult(null);
+    setCopyStatus('');
+  };
 
   const refresh = async () => {
     setLoading(true);
@@ -155,6 +171,7 @@ export default function TeamLeadManagement() {
                 <tr>
                   <th>Username</th>
                   <th>Full name</th>
+                  <th>Projects</th>
                   <th>Status</th>
                   <th>Created</th>
                   <th>Actions</th>
@@ -165,6 +182,12 @@ export default function TeamLeadManagement() {
                   <tr key={tl.id}>
                     <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.85rem' }}>{tl.username}</td>
                     <td>{tl.fullname || '—'}</td>
+                    <td
+                      className="tabular-nums"
+                      title={(tl.projects || []).map((p) => p.name).filter(Boolean).join('\n') || 'No projects linked'}
+                    >
+                      {tl.projectCount ?? (tl.projects?.length || 0)}
+                    </td>
                     <td>
                       <span className="badge badge-info">Active</span>
                     </td>
@@ -206,6 +229,16 @@ export default function TeamLeadManagement() {
             <p className="modal-description" style={{ marginBottom: 12 }}>
               {tempResult.message} Copy it now and share it securely — it will not be shown again.
             </p>
+            {copyStatus && (
+              <div
+                className={`alert ${copyStatus.startsWith('Temporary') ? 'alert-success' : 'alert-error'}`}
+                role="status"
+                style={{ marginBottom: 12 }}
+              >
+                {copyStatus.startsWith('Temporary') && <IconCheckCircle size={16} />}
+                <span>{copyStatus}</span>
+              </div>
+            )}
             <div className="credentials-card" style={{ marginTop: 0 }}>
               <div className="credentials-grid">
                 <span style={{ color: 'var(--ink-secondary)' }}>Username</span>
@@ -213,7 +246,14 @@ export default function TeamLeadManagement() {
                 <span />
                 <span style={{ color: 'var(--ink-secondary)' }}>Password</span>
                 <code className="credentials-code">{tempResult.temporaryPassword}</code>
-                <span />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleCopyPassword}
+                >
+                  <IconCopy size={13} />
+                  <span>Copy</span>
+                </button>
               </div>
             </div>
             <div className="modal-actions" style={{ marginTop: 20 }}>

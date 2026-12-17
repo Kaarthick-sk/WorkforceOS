@@ -1,5 +1,7 @@
 const Project = require('../models/Project');
 const ragClient = require('../services/ragClient');
+const { buildProjectTeamMembers } = require('../services/projectTeam');
+const { findProjectsForUser } = require('../services/projectScope');
 const { ROLES } = require('../config/roles');
 const { isOptionalString } = require('../utils/validation');
 
@@ -15,6 +17,45 @@ function bodyMemberNames(members) {
         .map(name => name.trim());
 }
 
+function bodyMemberDetails(members) {
+    if (!Array.isArray(members) || members.length > 100) return [];
+    return members
+        .map((m) => {
+            const raw = typeof m === 'string' ? { name: m } : (m || {});
+            if (typeof raw.name !== 'string' || !raw.name.trim()) return null;
+            return {
+                name: raw.name.trim(),
+                role: typeof raw.role === 'string' ? raw.role : '',
+                commitment: typeof raw.commitment === 'string' ? raw.commitment : '',
+                priority: raw.priority === undefined ? null : raw.priority
+            };
+        })
+        .filter(Boolean);
+}
+
+function formatStoredDate(value) {
+    if (!value) return '';
+    if (value instanceof Date) return value.toISOString();
+    return typeof value === 'string' ? value : '';
+}
+
+function workspaceProjectPayload(project) {
+    return {
+        id: project._id ? String(project._id) : '',
+        project: project.project || '',
+        company: project.company || '',
+        prob_statement: project.prob_statement || '',
+        requirements: project.requirements || '',
+        members: bodyMemberDetails(project.members),
+        member_details: bodyMemberDetails(project.members),
+        status: project.status || '',
+        deadline: project.period_alloted || '',
+        assigned_date: project.assigned_date || '',
+        completion_date: project.completion_date || '',
+        created_at: formatStoredDate(project.createdAt)
+    };
+}
+
 function validateBodyProjectFields(body) {
     return isOptionalString(body.project_name, 200) &&
         isOptionalString(body.company, 200) &&
@@ -26,13 +67,17 @@ function validateBodyProjectFields(body) {
 // Scope chart/analysis data to the Team Lead's own projects. PMs retain the
 // existing all-project view.
 async function getScopedProjects(req) {
+    // When a specific project is in scope, never let chart data pull in other projects.
+    if (req.project) {
+        return [req.project];
+    }
     if (req.user.role === ROLES.PM) {
         return Project.find();
     }
-    const or = [];
-    if (req.user.project) or.push({ _id: req.user.project });
-    if (req.user.fullname) or.push({ tl: req.user.fullname });
-    return or.length ? Project.find({ $or: or }) : [];
+    if (req.user.role === ROLES.TEAM_LEAD) {
+        return findProjectsForUser(req.user);
+    }
+    return [];
 }
 
 // POST /api/rag/recommend-members
@@ -65,16 +110,36 @@ const analyzeProject = async (req, res) => {
     }
 
     try {
+        // A TL workspace request has no project_id. The project list is derived
+        // from the authenticated user only; body-supplied projects are ignored.
+        if (body.workspace === true && !req.project && req.user?.role === ROLES.TEAM_LEAD) {
+            const projects = await findProjectsForUser(req.user);
+            const result = await ragClient.analyzeProject({
+                workspace: true,
+                question,
+                projects: projects.map(workspaceProjectPayload)
+            });
+            return res.json(result);
+        }
+
         const project = req.project;
         // For Team Leads, project content is always taken from the database,
         // never from the request body. PMs may use the legacy body-only path.
         const source = project || body;
+        const memberDetails = project
+            ? await buildProjectTeamMembers(project)
+            : bodyMemberDetails(body.members);
         const payload = {
             project_name: source.project_name || source.project || '',
             company: source.company || '',
             prob_statement: source.prob_statement || '',
             requirements: source.requirements || '',
             members: project ? memberNames(project) : bodyMemberNames(body.members),
+            member_details: memberDetails,
+            status: source.status || '',
+            deadline: source.period_alloted || '',
+            assigned_date: source.assigned_date || '',
+            created_at: formatStoredDate(source.createdAt),
             question: question || 'What is the overview of this project?'
         };
 
