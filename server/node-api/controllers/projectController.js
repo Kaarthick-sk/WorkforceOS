@@ -4,13 +4,13 @@ const User = require('../models/User');
 const { ROLES, normalizeRole } = require('../config/roles');
 const ragClient = require('../services/ragClient');
 const { buildProjectTeamMembers } = require('../services/projectTeam');
+const { findProjectsForUser } = require('../services/projectScope');
 const crypto = require('crypto');
 const {
     isValidObjectId,
     isNonEmptyString,
     isOptionalString,
     isOneOf,
-    escapeRegex,
     pick
 } = require('../utils/validation');
 
@@ -102,14 +102,7 @@ const getProjectByUser = async (req, res) => {
         const user = await User.findById(req.params.userId);
         if (!user) return res.status(404).json({ message: 'User not found' });
 
-        const or = [];
-        if (user.project) or.push({ _id: user.project });
-        if (user.fullname) or.push({ tl: user.fullname });
-
-        const usernamePattern = user.username.replace(/_/g, ' ');
-        or.push({ tl: { $regex: new RegExp('^' + escapeRegex(usernamePattern) + '$', 'i') } });
-
-        const projects = await Project.find({ $or: or }).sort({ createdAt: -1 });
+        const projects = await findProjectsForUser(user);
         return res.json(projects);
     } catch (err) {
         console.error('Failed to load user projects:', err.message);

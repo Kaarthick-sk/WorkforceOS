@@ -80,5 +80,60 @@ class RagEngineScopeTests(unittest.TestCase):
         self.assertIn("commitment: full", responsibilities["response"])
 
 
+class RagWorkspaceTests(unittest.TestCase):
+    def setUp(self):
+        self.projects = [
+            {
+                "project": "Project A",
+                "company": "Acme",
+                "prob_statement": "Reduce delays",
+                "requirements": "React dashboard",
+                "status": "Active",
+                "members": [{"name": "Alice"}],
+            },
+            {
+                "project": "Project B",
+                "company": "Globex",
+                "prob_statement": "Improve reporting",
+                "requirements": "Node API",
+                "status": "On Hold",
+                "members": [{"name": "Bob"}, {"name": "Cara"}, {"name": "Dan"}, {"name": "Eve"}],
+            },
+        ]
+
+    def ask(self, question):
+        return analyze_project_rag(
+            project_name="",
+            company="",
+            prob_statement="",
+            requirements="",
+            members=[],
+            question=question,
+            all_projects=self.projects,
+            workspace=True,
+        )
+
+    def test_active_count_uses_saved_status(self):
+        result = self.ask("How many active projects do I have?")
+        self.assertIn("1", result["response"])
+        self.assertIn("Active means the saved status is exactly", result["response"])
+
+    def test_highest_risk_uses_existing_team_size_rule(self):
+        result = self.ask("Which project has the highest risk?")
+        self.assertIn("Project A", result["response"])
+        self.assertIn("High", result["response"])
+
+    def test_individual_project_brief_is_named(self):
+        result = self.ask("Give me the risk brief for Project B.")
+        self.assertIn("Risk Brief — Project B", result["response"])
+        self.assertIn("On Hold", result["response"])
+
+    def test_portfolio_answers_never_include_unassigned_projects(self):
+        result = self.ask("List all my projects.")
+        self.assertIn("Project A", result["response"])
+        self.assertIn("Project B", result["response"])
+        self.assertNotIn("Other TL Project", result["response"])
+
+
 if __name__ == "__main__":
     unittest.main()

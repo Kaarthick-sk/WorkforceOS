@@ -27,6 +27,7 @@ class AnalyzeRequest(BaseModel):
     deadline: Optional[str] = ""
     assigned_date: Optional[str] = ""
     created_at: Optional[str] = ""
+    workspace: Optional[bool] = False
 
 
 class ProjectSummaryRequest(BaseModel):

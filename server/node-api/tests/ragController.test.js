@@ -31,7 +31,22 @@ Module._load = function (request, parent, isMain) {
     if (request.endsWith('models/Project')) {
         return {
             find(filter) {
-                return filter ? state.projects.filter((p) => p._id === filter._id) : state.projects;
+                if (!filter) return state.projects;
+                const matches = (condition, project) => {
+                    if (condition._id) {
+                        if (condition._id.$in) return condition._id.$in.includes(project._id);
+                        return project._id === condition._id;
+                    }
+                    if (condition.$or) return condition.$or.some((item) => matches(item, project));
+                    if (condition.tl) {
+                        if (condition.tl.$regex) {
+                            return new RegExp(condition.tl.$regex, condition.tl.$options || '').test(project.tl);
+                        }
+                        return project.tl === condition.tl;
+                    }
+                    return false;
+                };
+                return state.projects.filter((project) => matches(filter, project));
             }
         };
     }
@@ -140,6 +155,47 @@ test('legacy body-only analysis keeps only allowlisted member fields', async () 
     }]);
     assert.equal(JSON.stringify(state.payload).includes('private@example.com'), false);
     assert.equal(state.payload.projects.length, 1);
+});
+
+test('workspace analysis derives projects from the authenticated Team Lead only', async () => {
+    state.payload = null;
+    state.teamMembers = [];
+    const ownProject = {
+        _id: PROJECT_ID,
+        project: 'TL One Project',
+        tl: 'TL One',
+        company: 'Real Client',
+        prob_statement: 'Saved problem',
+        requirements: 'React',
+        members: [{ name: 'Alice', role: 'TL', commitment: 'full', priority: 10, email: 'private@example.com' }],
+        status: 'Active',
+        period_alloted: '6 weeks',
+        assigned_date: '2024-01-01',
+        createdAt: new Date('2024-01-02T00:00:00.000Z')
+    };
+    state.projects = [
+        ownProject,
+        { _id: 'other', project: 'Other TL Project', tl: 'Other TL', status: 'Active' }
+    ];
+
+    const res = mockResponse();
+    await analyzeProject({
+        user: { id: 'user-1', role: 'TeamLead', fullname: 'TL One', username: 'tl_one' },
+        body: {
+            workspace: true,
+            question: 'How many active projects do I have?',
+            projects: [{ project: 'Tampered Project' }]
+        }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(state.payload.workspace, true);
+    assert.deepEqual(state.payload.projects.map((p) => p.project), ['TL One Project']);
+    assert.equal(state.payload.projects[0].status, 'Active');
+    assert.equal(JSON.stringify(state.payload).includes('Other TL Project'), false);
+    assert.equal(JSON.stringify(state.payload).includes('Tampered Project'), false);
+    assert.equal(JSON.stringify(state.payload).includes('private@example.com'), false);
+    assert.equal(state.payload.project_id, undefined);
 });
 
 test.after(() => {

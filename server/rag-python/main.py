@@ -113,7 +113,8 @@ def analyze_project(request: AnalyzeRequest):
             member_details=request.member_details or [],
             deadline=request.deadline or "",
             assigned_date=request.assigned_date or "",
-            created_at=request.created_at or ""
+            created_at=request.created_at or "",
+            workspace=bool(request.workspace)
         )
         return result
     except Exception:

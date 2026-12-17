@@ -1,6 +1,7 @@
 const Project = require('../models/Project');
 const ragClient = require('../services/ragClient');
 const { buildProjectTeamMembers } = require('../services/projectTeam');
+const { findProjectsForUser } = require('../services/projectScope');
 const { ROLES } = require('../config/roles');
 const { isOptionalString } = require('../utils/validation');
 
@@ -38,6 +39,23 @@ function formatStoredDate(value) {
     return typeof value === 'string' ? value : '';
 }
 
+function workspaceProjectPayload(project) {
+    return {
+        id: project._id ? String(project._id) : '',
+        project: project.project || '',
+        company: project.company || '',
+        prob_statement: project.prob_statement || '',
+        requirements: project.requirements || '',
+        members: bodyMemberDetails(project.members),
+        member_details: bodyMemberDetails(project.members),
+        status: project.status || '',
+        deadline: project.period_alloted || '',
+        assigned_date: project.assigned_date || '',
+        completion_date: project.completion_date || '',
+        created_at: formatStoredDate(project.createdAt)
+    };
+}
+
 function validateBodyProjectFields(body) {
     return isOptionalString(body.project_name, 200) &&
         isOptionalString(body.company, 200) &&
@@ -56,10 +74,10 @@ async function getScopedProjects(req) {
     if (req.user.role === ROLES.PM) {
         return Project.find();
     }
-    const or = [];
-    if (req.user.project) or.push({ _id: req.user.project });
-    if (req.user.fullname) or.push({ tl: req.user.fullname });
-    return or.length ? Project.find({ $or: or }) : [];
+    if (req.user.role === ROLES.TEAM_LEAD) {
+        return findProjectsForUser(req.user);
+    }
+    return [];
 }
 
 // POST /api/rag/recommend-members
@@ -92,6 +110,18 @@ const analyzeProject = async (req, res) => {
     }
 
     try {
+        // A TL workspace request has no project_id. The project list is derived
+        // from the authenticated user only; body-supplied projects are ignored.
+        if (body.workspace === true && !req.project && req.user?.role === ROLES.TEAM_LEAD) {
+            const projects = await findProjectsForUser(req.user);
+            const result = await ragClient.analyzeProject({
+                workspace: true,
+                question,
+                projects: projects.map(workspaceProjectPayload)
+            });
+            return res.json(result);
+        }
+
         const project = req.project;
         // For Team Leads, project content is always taken from the database,
         // never from the request body. PMs may use the legacy body-only path.

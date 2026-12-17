@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AdminLayout from '../components/AdminLayout';
 import api from '../services/api';
+import { copyText } from '../utils/clipboard';
 import {
   IconAlert,
   IconCheckCircle,
@@ -32,6 +33,7 @@ export default function CreateProject() {
   const [hasRecommended, setHasRecommended] = useState(false);
   const [recommending, setRecommending] = useState(false);
   const [copiedField, setCopiedField] = useState('');
+  const [copyNotice, setCopyNotice] = useState('');
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -61,14 +63,15 @@ export default function CreateProject() {
     ? form.tl.trim().toLowerCase().replace(/\s+/g, '_')
     : '';
 
-  const copyValue = async (key, value) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedField(key);
-      setTimeout(() => setCopiedField(''), 1800);
-    } catch {
-      // Clipboard unavailable
-    }
+  const copyValue = async (key, value, notice) => {
+    const copied = await copyText(value);
+    setCopiedField(copied ? key : '');
+    setCopyNotice(
+      copied
+        ? notice
+        : 'Could not copy automatically. Select and copy the value manually.'
+    );
+    if (copied) setTimeout(() => setCopiedField(''), 1800);
   };
 
   const handleRecommend = async (e) => {
@@ -84,6 +87,7 @@ export default function CreateProject() {
 
     setRecommending(true);
     setMessage(null);
+    setCopyNotice('');
     try {
       const res = await api.post('/api/projects/recommend', {
         requirements: form.requirements,
@@ -133,6 +137,7 @@ export default function CreateProject() {
     }
 
     setSubmitting(true);
+    setCopyNotice('');
     try {
       const res = await api.post('/api/projects', {
         ...form,
@@ -213,13 +218,31 @@ export default function CreateProject() {
               <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--status-success)' }}>
                 {message.details.title}
               </div>
+              {copyNotice && (
+                <div
+                  role="status"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    marginTop: '8px',
+                    color: copyNotice.startsWith('Could not') ? 'var(--status-danger)' : 'var(--status-success)',
+                    fontWeight: 500,
+                  }}
+                >
+                  {copyNotice.startsWith('Could not')
+                    ? <IconAlert size={14} />
+                    : <IconCheckCircle size={14} />}
+                  <span>{copyNotice}</span>
+                </div>
+              )}
               <div className="credentials-grid">
                 <span style={{ color: 'var(--ink-secondary)' }}>Username</span>
                 <code className="credentials-code">{message.details.username}</code>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => copyValue('username', message.details.username)}
+                  onClick={() => copyValue('username', message.details.username, 'Username copied!')}
                 >
                   <IconCopy size={13} />
                   <span>{copiedField === 'username' ? 'Copied' : 'Copy'}</span>
@@ -231,7 +254,7 @@ export default function CreateProject() {
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    onClick={() => copyValue('password', message.details.password)}
+                    onClick={() => copyValue('password', message.details.password, 'Temporary password copied!')}
                   >
                     <IconCopy size={13} />
                     <span>{copiedField === 'password' ? 'Copied' : 'Copy'}</span>
