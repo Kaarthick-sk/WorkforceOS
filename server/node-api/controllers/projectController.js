@@ -251,12 +251,12 @@ const createProject = async (req, res) => {
 
         let tempPassword = null;
         if (existingUser) {
+            // The account already exists. Link the new project but never
+            // overwrite a password the TL may already have changed. Admins can
+            // still issue a new temporary password from the Team Leads page.
             existingUser.project = newProject._id;
             existingUser.fullname = tlName;
             existingUser.role = ROLES.TEAM_LEAD;
-            tempPassword = generateTempPassword();
-            existingUser.password = tempPassword;
-            existingUser.mustChangePassword = true;
             await existingUser.save();
         } else {
             tempPassword = generateTempPassword();
@@ -277,7 +277,7 @@ const createProject = async (req, res) => {
             tlCredentials: {
                 username,
                 password: tempPassword,
-                isTemporaryPassword: true
+                isTemporaryPassword: Boolean(tempPassword)
             }
         });
     } catch (err) {
