@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import AdminLayout from '../components/AdminLayout';
+import MarkdownText from '../components/MarkdownText';
 import api from '../services/api';
 import {
   IconAlert,
@@ -345,7 +346,11 @@ export default function AdminProjectDetail() {
                 key={i}
                 className={`msg-bubble ${msg.role === 'user' ? 'msg-bubble-user' : 'msg-bubble-ai'}`}
               >
-                {msg.text && <div className="msg-text" style={{ whiteSpace: 'pre-wrap' }}>{msg.text}</div>}
+                {msg.text && (
+                  msg.role === 'user'
+                    ? <div className="msg-text msg-text-plain">{msg.text}</div>
+                    : <MarkdownText text={msg.text} />
+                )}
               </div>
             ))}
             {chatLoading && (

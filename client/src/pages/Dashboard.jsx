@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import Navbar from '../components/Navbar';
 import ChartRenderer from '../components/ChartRenderer';
+import MarkdownText from '../components/MarkdownText';
 import { IconCheckCircle, IconFlag, IconFolder, IconSend, IconSpark } from '../components/Icons';
 
 function getStatusBadge(status) {
@@ -244,7 +245,11 @@ export default function Dashboard() {
                 key={i}
                 className={`msg-bubble ${msg.role === 'user' ? 'msg-bubble-user' : 'msg-bubble-ai'}`}
               >
-                {msg.text && <div className="msg-text" style={{ whiteSpace: 'pre-wrap' }}>{msg.text}</div>}
+                {msg.text && (
+                  msg.role === 'user'
+                    ? <div className="msg-text msg-text-plain">{msg.text}</div>
+                    : <MarkdownText text={msg.text} />
+                )}
                 {(msg.type === 'chart' || msg.type === 'mixed') && msg.chart && (
                   <ChartRenderer
                     chartType={msg.chart.chartType}
