@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AdminLayout from '../components/AdminLayout';
 import ConfirmDialog from '../components/ConfirmDialog';
+import MarkdownText from '../components/MarkdownText';
 import api from '../services/api';
 import {
   IconAlert,
@@ -302,7 +303,7 @@ export default function ProjectList() {
                   <span>Evaluating project risks via RAG engine...</span>
                 </div>
               ) : (
-                <div className="risk-prose">{riskSummary}</div>
+                <MarkdownText text={riskSummary} className="risk-prose" />
               )}
             </div>
           </div>

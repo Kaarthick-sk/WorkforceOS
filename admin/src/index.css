@@ -1243,7 +1243,6 @@ body {
 }
 
 .risk-prose {
-  white-space: pre-wrap;
   font-size: 14px;
   line-height: 1.65;
   color: var(--ink-primary);

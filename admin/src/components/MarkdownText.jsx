@@ -23,7 +23,7 @@ function renderInline(text, keyPrefix) {
     });
 }
 
-export default function MarkdownText({ text }) {
+export default function MarkdownText({ text, className = '' }) {
   const lines = String(text ?? '').split(/\r?\n/);
   const blocks = [];
   let listItems = [];
@@ -61,5 +61,5 @@ export default function MarkdownText({ text }) {
 
   flushList();
 
-  return <div className="msg-text md-content">{blocks}</div>;
+  return <div className={`msg-text md-content ${className}`.trim()}>{blocks}</div>;
 }
