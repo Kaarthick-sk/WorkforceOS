@@ -10,6 +10,7 @@ const {
     isValidObjectId,
     isNonEmptyString,
     isOptionalString,
+    isOptionalDateString,
     isOneOf,
     pick
 } = require('../utils/validation');
@@ -113,7 +114,7 @@ const getProjectByUser = async (req, res) => {
 // POST /api/projects/recommend
 const recommendTeam = async (req, res) => {
     const { requirements, deadline } = req.body || {};
-    if (!isOptionalString(requirements, 5000) || !isOptionalString(deadline, 200)) {
+    if (!isOptionalString(requirements, 5000) || !isOptionalDateString(deadline, { allowPast: false })) {
         return res.status(400).json({ message: 'Invalid recommendation input' });
     }
 
@@ -154,8 +155,9 @@ const createProject = async (req, res) => {
     if (!isNonEmptyString(company, 200) || !isNonEmptyString(project, 200) || !isNonEmptyString(tl, 150)) {
         return res.status(400).json({ message: 'Client company, project name, and team lead are required' });
     }
+    const deadlineValue = deadline ?? period_alloted;
     if (!isOptionalString(prob_statement, 5000) || !isOptionalString(requirements, 5000) ||
-        !isOptionalString(deadline, 200) || !isOptionalString(period_alloted, 200)) {
+        !isOptionalDateString(deadlineValue, { allowPast: false })) {
         return res.status(400).json({ message: 'Invalid project details' });
     }
 
@@ -391,7 +393,7 @@ const updateProject = async (req, res) => {
     }
     if (!isOptionalString(updates.prob_statement, 5000) ||
         !isOptionalString(updates.requirements, 5000) ||
-        !isOptionalString(updates.period_alloted, 200)) {
+        !isOptionalDateString(updates.period_alloted)) {
         return res.status(400).json({ message: 'Invalid project details' });
     }
     if (updates.status !== undefined && !isOneOf(updates.status, PROJECT_STATUSES)) {
