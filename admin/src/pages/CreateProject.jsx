@@ -22,8 +22,15 @@ const defaultForm = {
   tl: '',
 };
 
+function todayDateValue() {
+  const now = new Date();
+  const offsetMs = now.getTimezoneOffset() * 60000;
+  return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+}
+
 export default function CreateProject() {
   const [form, setForm] = useState(defaultForm);
+  const minDeadline = todayDateValue();
   const [employees, setEmployees] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState(null);
@@ -336,13 +343,13 @@ export default function CreateProject() {
 
           <div className="form-row">
             <div className="form-group">
-              <label className="form-label" htmlFor="proj-deadline">Deadline / Period</label>
+              <label className="form-label" htmlFor="proj-deadline">Deadline</label>
               <input
                 id="proj-deadline"
                 className="form-input"
-                type="text"
+                type="date"
                 name="deadline"
-                placeholder="e.g. 2026-06-30 or 12 weeks"
+                min={minDeadline}
                 value={form.deadline}
                 onChange={handleChange}
               />

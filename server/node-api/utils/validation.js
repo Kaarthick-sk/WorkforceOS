@@ -14,6 +14,20 @@ function isOptionalString(value, maxLength = 5000) {
         (typeof value === 'string' && value.length <= maxLength);
 }
 
+function isOptionalDateString(value, { allowPast = true } = {}) {
+    if (value === undefined || value === null || value === '') return true;
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00Z`);
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return false;
+    if (!allowPast) {
+        const now = new Date();
+        const offsetMs = now.getTimezoneOffset() * 60000;
+        const today = new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+        if (value < today) return false;
+    }
+    return true;
+}
+
 function isValidEmail(value) {
     return typeof value === 'string' && value.length <= 254 && EMAIL_RE.test(value.trim());
 }
@@ -41,6 +55,7 @@ module.exports = {
     isValidObjectId,
     isNonEmptyString,
     isOptionalString,
+    isOptionalDateString,
     isValidEmail,
     isOneOf,
     escapeRegex,

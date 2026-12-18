@@ -83,7 +83,7 @@ async function getScopedProjects(req) {
 // POST /api/rag/recommend-members
 const recommendMembers = async (req, res) => {
     const { requirements, deadline } = req.body || {};
-    if (!isOptionalString(requirements, 5000) || !isOptionalString(deadline, 200)) {
+    if (!isOptionalString(requirements, 5000) || !isOptionalDateString(deadline, { allowPast: false })) {
         return res.status(400).json({ message: 'Invalid recommendation input' });
     }
     try {

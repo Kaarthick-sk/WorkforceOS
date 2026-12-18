@@ -257,7 +257,7 @@ export default function AdminProjectDetail() {
                 <span className="spec-val tabular-nums">{project.assigned_date || '—'}</span>
               </div>
               <div className="spec-row">
-                <span className="spec-key">Deadline / period</span>
+                <span className="spec-key">Deadline</span>
                 <span className="spec-val tabular-nums">{project.period_alloted || '—'}</span>
               </div>
               <div className="spec-row">
